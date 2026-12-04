@@ -222,6 +222,36 @@ function originalProgressMelody(){
  assert.equal(heard.length,before,
   "no ghost tone while menu/PiP/intentional mute");
 }
+// A task return must not restart a mower or award coverage under Help.
+function menuResumeGuard(){
+ for(const native of [false,true]){
+  const actions=[],round={},frame=()=>{};
+  const scope={
+   nativeScrubAudio:native?{}:null,menuOpen:true,welcomePaused:true,
+   welcomeClock:{pause:()=>actions.push("pause"),resume:()=>actions.push("clock"),now:()=>100},
+   mowerResumeFrame:frame,mowerAnimationFrame:0,mowerActive:true,mowerEndAt:500,
+   requestAnimationFrame:fn=>{assert.equal(fn,frame);actions.push("frame");return 7;},
+   startMowerSound:ms=>actions.push(["mower",ms]),
+   deferredCoverageRound:round,roundConfig:()=>round,
+   scheduleCoverageCheck:(r,resumed)=>{assert.equal(r,round);assert.equal(resumed,true);actions.push("coverage");}
+  };
+  vm.createContext(scope);
+  vm.runInContext(snippet("  function continueScrubAfterReturn() {",
+   "  function renderTitleScreen() {")+ "\nthis.resume=continueScrubAfterReturn;",scope);
+  assert.equal(scope.resume(),true);
+  assert.equal(scope.welcomePaused,true);
+  assert.equal(scope.mowerResumeFrame,frame);
+  assert.equal(scope.deferredCoverageRound,round);
+  assert.deepEqual(actions,["pause"],"Help/menu holds mower and coverage on both platforms");
+  scope.menuOpen=false;
+  assert.equal(scope.resume(),true);
+  assert.equal(scope.welcomePaused,false);
+  assert.equal(scope.mowerResumeFrame,null);
+  assert.equal(scope.deferredCoverageRound,null);
+  assert.equal(scope.mowerAnimationFrame,7);
+  assert.deepEqual(actions,["pause","clock","frame",["mower",400],"coverage"]);
+ }
+}
 function mainGameContracts(){
  assert.match(game,/primeNativeScrubFromGesture\("start",scrubUiKey\(\)\)/);
  assert.match(game,/primeNativeScrubFromGesture\("resume",scrubUiKey\(\)\)/);
@@ -247,6 +277,7 @@ function mainGameContracts(){
 (async()=>{
  await checkNativeInventory();
  originalProgressMelody();
+ menuResumeGuard();
  mainGameContracts();
  console.log("N6o Scripture Scrub PASS: 28 native PCM, all packaged effects, exact 2% melody/fanfare, isolated mower and PiP");
 })().catch(e=>{console.error(e);process.exitCode=1;});
