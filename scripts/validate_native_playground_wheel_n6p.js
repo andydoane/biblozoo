@@ -6,6 +6,7 @@ const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
 const root=path.resolve(__dirname,".."),read=p=>fs.readFileSync(path.join(root,p),"utf8");
 const helper=read("verse_games/shared/native-wheel-of-bible-audio.js");
 const game=read("verse_playground/wheel_of_bible/game.js");
+const css=read("verse_playground/wheel_of_bible/game.css");
 const swift=read("ios/App/App/BibloZooNativeSoundPlugin.swift");
 const shell=read("verse_games/shared/game-shell.js");
 const html=read("verse_playground/wheel_of_bible/index.html");
@@ -270,6 +271,20 @@ function menuResumeGuard(){
   assert.equal(actions.length,4,"no duplicate resume");
  }
 }
+function letterSelectionGeometryContract(){
+ // Source-level guard: an implicit auto column can shrink to the footer's
+ // intrinsic width because the panel and letter grid are percentage-sized.
+ const layout=section(css,".wob-root.is-select-screen .wob-main {","}");
+ assert.match(layout,/display:\s*grid\s*;/);
+ assert.match(layout,/grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*;/,
+  "letter selection column must span available width, not size to View Game Board");
+ assert.match(layout,/grid-template-rows:\s*minmax\(0,\s*1fr\)\s+auto\s*;/);
+ assert.match(layout,/justify-items:\s*center\s*;/);
+ assert.match(section(css,".wob-letter-select-panel {","}"),/width:\s*min\(100%,\s*720px\)\s*;/);
+ assert.match(section(css,".wob-letter-value-wrap {","}"),/width:\s*min\(100%,\s*690px\)\s*;/);
+ assert.match(section(css,".wob-letter-grid {","}"),/width:\s*min\(100%,\s*690px\)\s*;/);
+ // Actual computed sizes and safe-area clearance still require visual testing.
+}
 function boardPreviewRoundTrip(){
  const handlers={},actions=[],state={
   screen:"selectLetter",selectedSpin:{kind:"prize",value:500,prize:{name:"Test"}},
@@ -366,6 +381,7 @@ function realGameMenu(){
  actualGameToneCallsites();
  menuResumeGuard();
  realGameMenu();
+ letterSelectionGeometryContract();
  boardPreviewRoundTrip();
  console.log("N6p Wheel native 38 PCM, 36 exact source tones, verse/ref ended-only, spin/menu/PiP PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
