@@ -681,6 +681,7 @@ body {
    ========================= */
 .wob-root.is-select-screen .wob-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
   gap: 10px;
