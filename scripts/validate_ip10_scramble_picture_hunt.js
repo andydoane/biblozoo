@@ -84,7 +84,6 @@ function harness(mode="easy",verseId="john_3_16",randomFraction=0.15) {
     document:{getElementById:()=>null},
     MAGNET_COLORS:["#ff5a51","#ffa351","#ffc751"],LETTERS:["A","B","C","D"],
     randomItem:values=>values[0],
-    bonusNearMatchCounts:()=>({sameLetterWrongColor:1,sameColorWrongLetter:1}),
     darkenHexColor:()=>"#882020",
     shuffle:values=>values.slice().reverse(),
     escapeHtml:text=>String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;")
@@ -95,6 +94,7 @@ function harness(mode="easy",verseId="john_3_16",randomFraction=0.15) {
     part(game,"function introLetterHtml(ch, index){","function renderInstructionHtml(")+
     selection+
     part(game,"function renderBonusFindHtml(){","function renderBonusFinalHtml(){")+
+    part(game,"function bonusNearMatchCounts() {","function bonusPointerWanderDelayMs() {")+
     part(game,"function makeBonusPictureTiles() {","function renderBonusPointerHtml() {")+
     part(game,"function renderScrambleTileHtml(tile) {","function renderGame(){")+
     "\nthis.ip10={bonusPictureSeed,prepareBonusPictureRound,makeBonusTiles,"+
@@ -143,6 +143,9 @@ for(const [mode,count] of [["easy",28],["medium",28],["hard",28]]){
     const letters=h.api.makeBonusTiles();
     assert.equal(letters.length,110,mode+" original letter count");
     assert.equal(letters.filter(t=>t.isBonusTarget).length,1);
+    assert.equal(letters.filter(t=>t.char===h.state.bonusTargetLetter).length,1,
+      "target letter occurs only once regardless of color");
+    assert.equal(letters.find(t=>t.isBonusTarget).color,h.state.bonusTargetColor);
     assert.ok(letters.every(t=>!t.isBonusPicture),
       "rounds 1–4 stay exactly letter/color magnets");
     assert.match(h.api.renderBonusFindHtml(),/vsn-bonus-find-letter/);
@@ -152,6 +155,31 @@ for(const [mode,count] of [["easy",28],["medium",28],["hard",28]]){
   }
 }
 
+// Run actual production generation for all 26 letters and six colors at
+// each difficulty, with different deterministic choices of random decoys.
+for(const mode of ["easy","medium","hard"]){
+  const h=harness(mode);
+  h.ctx.LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  h.ctx.MAGNET_COLORS=["#fc171a","#fc7e0e","#feca02","#74d025","#007df4","#8956d9"];
+  let seed=17;
+  h.ctx.randomItem=values=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return values[seed%values.length];
+  };
+  for(const ch of h.ctx.LETTERS)for(const color of h.ctx.MAGNET_COLORS){
+    h.state.bonusRound=1;
+    h.state.bonusTargetLetter=ch;
+    h.state.bonusTargetColor=color;
+    const tiles=h.api.makeBonusTiles();
+    assert.equal(tiles.length,110);
+    assert.equal(new Set(tiles.map(t=>t.id)).size,110);
+    const matches=tiles.filter(t=>t.char===ch);
+    assert.equal(matches.length,1,mode+" "+ch+" "+color);
+    assert.equal(matches[0].isBonusTarget,true);
+    assert.equal(matches[0].color,color);
+    assert.ok(tiles.filter(t=>!t.isBonusTarget).every(t=>t.source==="bonus-decoy"&&t.char!==ch));
+  }
+}
 const pictRule=rule(css,".vsn-bonus-active .vsn-magnet.vsn-bonus-picture-tile");
 for(const x of ["border: 0","border-radius: 0","background: transparent",
   "box-shadow: none","text-shadow: none","filter: none"]) assert.ok(pictRule.includes(x),x);

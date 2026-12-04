@@ -1345,20 +1345,22 @@
     `;
   }
 
-  function rootHtml(inner, { status = "", rootClass = "" } = {}) {
+  function rootHtml(inner, { status = "", rootClass = "", boardPreview = false } = {}) {
     return `
       <div class="wob-root ${escapeHtml(rootClass)}">
         <div class="wob-stage">
           <div class="wob-topbar">
-            <button class="wob-pill wob-menu-pill no-zoom" id="wobMenuPill" type="button" aria-label="Open game menu">☰</button>
+            ${boardPreview
+              ? '<button class="wob-pill wob-menu-pill no-zoom" id="wobBoardPreviewBack" type="button" aria-label="Back to letter selection">◀</button>'
+              : '<button class="wob-pill wob-menu-pill no-zoom" id="wobMenuPill" type="button" aria-label="Open game menu">☰</button>'}
             <div class="wob-pill wob-status-pill" id="wobStatusPill">${escapeHtml(status || "Wheel of Bible")}</div>
             <div class="wob-pill wob-money-pill" id="wobMoneyPill">${escapeHtml(formatMoney(totalCash()))}</div>
           </div>
           <div class="wob-card">
             <div class="wob-main" id="wobMain">${inner}</div>
           </div>
-          ${renderHelpOverlay()}
-          ${renderGameMenuOverlay()}
+          ${boardPreview ? "" : renderHelpOverlay()}
+          ${boardPreview ? "" : renderGameMenuOverlay()}
         </div>
       </div>
     `;
@@ -1721,6 +1723,11 @@
     renderSelectLetterScreen();
   }
 
+  function canNavigateLetterBoard() {
+    return !welcomePaused && !document.hidden && !nativeWheelMenuOpen &&
+      !nativeWheelPending && !nativeWheelFailure && !playgroundWelcome?.isPaused?.();
+  }
+
   function renderSelectLetterScreen() {
     state.screen = "selectLetter";
     const spinValue = Math.max(0, Number(state.selectedSpin?.value) || 0);
@@ -1743,8 +1750,15 @@
     }).join("")}
         </div>
       </div>
+      <button class="wob-view-board-button no-zoom" id="wobViewBoard" type="button">View Game Board</button>
     `, { status: "Choose Letter", rootClass: "is-select-screen" });
     wireGameMenu();
+    let choosingLetter = false;
+    document.getElementById("wobViewBoard")?.addEventListener("click", () => {
+      if (!choosingLetter && state.screen === "selectLetter" && canNavigateLetterBoard()) {
+        renderLetterBoardPreview();
+      }
+    });
     document
       .querySelectorAll(
         "[data-letter]"
@@ -1753,6 +1767,8 @@
         wireTapDownButton(
           btn,
           () => {
+            if (choosingLetter || btn.disabled || state.screen !== "selectLetter" || !canNavigateLetterBoard()) return;
+            choosingLetter = true;
             /*
               Disable immediately so there is
               visible feedback even if the next
@@ -1766,6 +1782,26 @@
           }
         );
       });
+  }
+
+  // Read-only view of the current puzzle; do not reveal letters, award
+  // money, consume another spin, replay narration or change audio ownership.
+  function renderLetterBoardPreview() {
+    state.screen = "letterBoardPreview";
+    app.innerHTML = rootHtml(`
+      <div class="wob-verse-wrap">
+        ${verseBoardHtml()}
+      </div>
+    `, { status: "Game Board", rootClass: "is-board-screen is-board-preview", boardPreview: true });
+    fitVerseBoardSoon();
+    // A completed click (including keyboard activation of the back arrow)
+    // returns once. Do not use pointerdown here: it can select a letter on
+    // the newly rendered screen during the same touch.
+    document.querySelector(".wob-root.is-board-preview")?.addEventListener("click", () => {
+      if (state.screen === "letterBoardPreview" && canNavigateLetterBoard()) {
+        renderSelectLetterScreen();
+      }
+    });
   }
 
   function countUnrevealedLetter(letter) {

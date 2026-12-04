@@ -837,20 +837,17 @@
   function bonusNearMatchCounts() {
     if (selectedMode === "medium") {
       return {
-        sameLetterWrongColor: 18,
         sameColorWrongLetter: 24
       };
     }
 
     if (selectedMode === "hard") {
       return {
-        sameLetterWrongColor: 28,
         sameColorWrongLetter: 36
       };
     }
 
     return {
-      sameLetterWrongColor: 8,
       sameColorWrongLetter: 12
     };
   }
@@ -2168,7 +2165,7 @@
     state.bonusRoundToken += 1;
 
     if (state.bonusRound < 5) {
-      // Original letter/color hunt is untouched in rounds 1–4.
+      // Rounds 1–4 have one target letter, with its original random color.
       const color = randomItem(MAGNET_COLORS);
       state.bonusTargetLetter = randomItem(LETTERS);
       state.bonusTargetColor = color;
@@ -2282,53 +2279,15 @@
     const tiles = [targetTile];
     const desiredTotal = 110;
     const nonTargetLetters = LETTERS.filter(ch => ch !== state.bonusTargetLetter);
-    const nonTargetColors = MAGNET_COLORS.filter(color => color !== state.bonusTargetColor);
     const nearMatchCounts = bonusNearMatchCounts();
 
-    const sameLetterWrongColorEnd =
-      nearMatchCounts.sameLetterWrongColor;
-
-    const sameColorWrongLetterEnd =
-      sameLetterWrongColorEnd +
-      nearMatchCounts.sameColorWrongLetter;
-
+    // All 109 decoys must have a different letter, regardless of color.
+    // Keep the same-color decoy quota and ordinary random-color decoys.
     for (let i = 0; i < desiredTotal - 1; i++) {
-      let char;
-      let color;
-
-      if (
-        i < sameLetterWrongColorEnd &&
-        nonTargetColors.length
-      ) {
-        char =
-          state.bonusTargetLetter;
-
-        color =
-          randomItem(
-            nonTargetColors
-          );
-      } else if (
-        i < sameColorWrongLetterEnd &&
-        nonTargetLetters.length
-      ) {
-        char =
-          randomItem(
-            nonTargetLetters
-          );
-
-        color =
-          state.bonusTargetColor;
-      } else {
-        char = randomItem(LETTERS);
-        color = randomItem(MAGNET_COLORS);
-
-        if (char === state.bonusTargetLetter && color === state.bonusTargetColor) {
-          color = randomItem(nonTargetColors.length ? nonTargetColors : MAGNET_COLORS);
-          if (color === state.bonusTargetColor) {
-            char = randomItem(nonTargetLetters.length ? nonTargetLetters : LETTERS);
-          }
-        }
-      }
+      const char = randomItem(nonTargetLetters);
+      const color = i < nearMatchCounts.sameColorWrongLetter
+        ? state.bonusTargetColor
+        : randomItem(MAGNET_COLORS);
 
       tiles.push({
         id: `vsn_tile_${state.tileSeed++}`,

@@ -679,9 +679,43 @@ body {
 /* =========================
    Letter select
    ========================= */
+.wob-root.is-select-screen .wob-main {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 10px;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
 .wob-letter-select-panel {
   width: min(100%, 720px);
+  max-height: 100%;
+  overflow-y: auto;
+  justify-content: safe center;
+  padding-bottom: 8px;
   gap: clamp(14px, 3vh, 24px);
+}
+
+.wob-view-board-button {
+  min-height: 44px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #333333;
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wob-view-board-button:active {
+  transform: translateY(2px);
+}
+
+.wob-root.is-board-preview {
+  cursor: pointer;
 }
 
 .wob-letter-value-wrap {
