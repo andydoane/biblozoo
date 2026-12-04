@@ -1762,6 +1762,17 @@ button.vm-complete-icon.is-pet-box:focus-visible {
   white-space: nowrap;
   cursor: pointer;
 }
+/* Font-independent white pause bars, sized to match the existing text icon. */
+.vm-game-help-listen[data-bz-help-playing="true"]::before {
+  content: "";
+  box-sizing: border-box;
+  flex: 0 0 10px;
+  width: 10px;
+  height: 12px;
+  border-left: 3px solid currentColor;
+  border-right: 3px solid currentColor;
+  margin-right: 5px;
+}
 .vm-game-help-listen:disabled { opacity: 0.75; }
 .vm-game-help-listen-status {
   flex: 0 0 auto;
