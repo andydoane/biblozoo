@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Nov_17_review_listen_activities_freeplay";
+const CACHE_VERSION = "2026_Dec_03_game_help_narration";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =
@@ -75,6 +75,24 @@ const CORE_PATHS = [
   "./daily_zoo_todo.js",
   "./daily_zoo_todo_ui.js",
   "./verse_games/shared/game-shell.js",
+  // Small spoken How to Play clips for offline PWA use after installation.
+  "./verse_audio/instructions_verse_scramble.mp3",
+  "./verse_audio/instructions_traffic_tap.mp3",
+  "./verse_audio/instructions_verse_launch.mp3",
+  "./verse_audio/instructions_food_slice.mp3",
+  "./verse_audio/instructions_tower_of_bible.mp3",
+  "./verse_audio/instructions_scripture_snake.mp3",
+  "./verse_audio/instructions_versey_bird.mp3",
+  "./verse_audio/instructions_dino_dash.mp3",
+  "./verse_audio/instructions_verse_munch.mp3",
+  "./verse_audio/instructions_verse_invaders.mp3",
+  "./verse_audio/instructions_bible_bugs.mp3",
+  "./verse_audio/instructions_verse_splat.mp3",
+  "./verse_audio/instructions_verse_jam.mp3",
+  "./verse_audio/instructions_scripture_scrub.mp3",
+  "./verse_audio/instructions_ghost_writer.mp3",
+  "./verse_audio/instructions_verse_typer.mp3",
+  "./verse_audio/instructions_wheel_of_bible.mp3",
   "./verse_games/shared/shell.css",
   "./verse_games/shared/daily-todo-shell.js",
   "./verse_games/shared/daily-todo-parent.js",

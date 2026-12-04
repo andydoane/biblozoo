@@ -50,6 +50,9 @@ jobs:
       - name: Validate IP01 17-activity How to Play and Game Menu consistency
         run: node scripts/validate_ip01_external_help_menu.js
 
+      - name: Validate narrated How to Play controls and lifecycle
+        run: node scripts/validate_game_instruction_narration.js
+
       - name: Validate IP02 Daily Questions Next and fixed Daily To-Do game mode
         run: node scripts/validate_ip02_daily_next_mode.js
 

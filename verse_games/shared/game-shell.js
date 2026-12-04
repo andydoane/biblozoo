@@ -1511,12 +1511,14 @@
     id = "verseGameHelpOverlay",
     title = "How to Play",
     body = "",
-    closeText = "Close"
+    closeText = "Close",
+    narration = true
   } = {}) {
     return `
-      <div class="vm-game-help-overlay" id="${escapeHtml(id)}" aria-hidden="true">
+      <div class="vm-game-help-overlay" data-bz-help-narration-dialog id="${escapeHtml(id)}" aria-hidden="true">
         <div class="vm-game-help-panel">
           <div class="vm-game-help-title">${escapeHtml(title)}</div>
+          ${narration ? (window.BibloZooHelpNarration?.buttonHtml() || "") : ""}
 
           <div class="vm-game-help-body-wrap">
             <div class="vm-game-help-body">${body}</div>
@@ -1546,6 +1548,7 @@
   function closeHelp(id = "verseGameHelpOverlay") {
     const overlay = document.getElementById(id);
     if (!overlay) return;
+    window.BibloZooHelpNarration?.stop(overlay);
 
     if (overlay.contains(document.activeElement)) {
       document.activeElement.blur();
@@ -1573,6 +1576,7 @@
     }
 
     const closeAction = () => {
+      if (overlay) window.BibloZooHelpNarration?.stop(overlay);
       const mode = overlay?.dataset.mode || "close";
 
       if (mode === "back" && typeof onBack === "function") {
@@ -1758,7 +1762,7 @@
           </div>
         </div>
 
-        ${helpOverlayHtml({ id: helpOverlayId, body: helpHtml })}
+        ${helpOverlayHtml({ id: helpOverlayId, body: helpHtml, narration: false })}
       </div>
     `;
 
@@ -2828,3 +2832,212 @@ ${showMute ? `<button
     attachPlaygroundWelcomeBack
   };
 })();
+
+/* Spoken How to Play. One owner per external activity document; native iOS
+ * uses the allowlisted AVAudioPlayer bridge, never HTML/Web Audio fallback.
+ * Only the actual Listen tap may start/resume audio. */
+(function installHelpNarration(root) {
+  "use strict";
+  const files = Object.freeze({
+  "verse_scramble_neo": "verse_scramble",
+  "traffic_tap": "traffic_tap",
+  "verse_launch": "verse_launch",
+  "foodslice": "food_slice",
+  "tower_bible": "tower_of_bible",
+  "verse_snake": "scripture_snake",
+  "versey_bird": "versey_bird",
+  "dino_dash": "dino_dash",
+  "verse_munch": "verse_munch",
+  "verse_invaders": "verse_invaders",
+  "bible_bugs": "bible_bugs",
+  "verse_splat": "verse_splat",
+  "verse_jam": "verse_jam",
+  "scripture_scrub": "scripture_scrub",
+  "ghost_writer": "ghost_writer",
+  "verse_typer": "verse_typer",
+  "wheel_of_bible": "wheel_of_bible"
+});
+  const doc = root.document;
+  const path = root.location?.pathname || "";
+  const match = path.match(/\/(?:verse_games|verse_playground)\/([^/]+)\/(?:index\.html)?$/);
+  const key = match && Object.prototype.hasOwnProperty.call(files, match[1]) ? files[match[1]] : "";
+  if (!doc?.addEventListener || !key) return;
+
+  const soundId = "game-instruction-" + key;
+  const nativeIOS = () => root.BibloZooNativeOnlyOutput?.enabled === true ||
+    root.location?.protocol === "capacitor:" ||
+    (root.Capacitor?.isNativePlatform?.() === true && root.Capacitor?.getPlatform?.() === "ios");
+  const api = () => root.Capacitor?.Plugins?.BibloZooNativeSound;
+  let current = null;
+  let serial = Date.now() * 1000 + Math.floor(Math.random() * 500);
+
+  function buttonHtml() {
+    return '<button class="vm-game-help-listen" type="button" data-bz-help-listen>▶ Listen</button>' +
+      '<span class="vm-game-help-listen-status" role="status" hidden></span>';
+  }
+  function visible(a) {
+    return !doc.hidden && a.button.isConnected && a.dialog.isConnected &&
+      (a.dialog.classList.contains("is-open") || a.dialog.classList.contains("vsp-overlay")) &&
+      a.dialog.getAttribute("aria-hidden") !== "true" && !a.dialog.hidden;
+  }
+  function live(a) { return current === a && visible(a); }
+  function paint(a, playing, busy = false, failed = false) {
+    a.button.textContent = playing ? "⏸ Pause" : "▶ Listen";
+    a.button.disabled = busy;
+    a.button.setAttribute("aria-busy", String(busy));
+    const status = a.dialog.querySelector(".vm-game-help-listen-status");
+    if (status) {
+      status.hidden = !failed;
+      status.textContent = failed ? "Couldn't play. Tap Listen to try again." : "";
+    }
+  }
+  function quiet(task) { try { Promise.resolve(task()).catch(() => {}); } catch (_) {} }
+  function stopNative(a) {
+    if (a.native && a.id) quiet(() => a.bridge?.stopNarration?.({requestId:a.id}));
+  }
+  function release(a, failed = false) {
+    if (current !== a) return;
+    current = null; // invalidate first: late replies cannot start narration
+    a.observer?.disconnect();
+    if (a.timer != null) root.clearInterval(a.timer);
+    for (const h of a.handles) quiet(() => h?.remove?.());
+    if (a.audio) {
+      a.audio.onended = null; a.audio.onerror = null;
+      try { a.audio.pause(); a.audio.currentTime = 0; } catch (_) {}
+    }
+    stopNative(a);
+    paint(a, false, false, failed);
+  }
+  function stop(dialog = null) {
+    if (current && (!dialog || current.dialog === dialog)) release(current);
+  }
+  function bounded(task, late = null) {
+    let timer, expired = false;
+    const p = Promise.resolve(task).then(result => {
+      if (expired && late) late(result);
+      return result;
+    });
+    return Promise.race([p, new Promise((_, reject) => {
+      timer = root.setTimeout(() => { expired = true; reject(new Error("audio timeout")); }, 4500);
+    })]).finally(() => root.clearTimeout(timer));
+  }
+  async function listenEvent(a, name, callback) {
+    const h = await bounded(a.bridge.addListener(name, callback),
+      handle => quiet(() => handle?.remove?.()));
+    if (!live(a)) { quiet(() => h?.remove?.()); return false; }
+    a.handles.push(h); return true;
+  }
+  function watch(a) {
+    if (root.MutationObserver && doc.documentElement) {
+      a.observer = new root.MutationObserver(() => { if (!live(a)) release(a); });
+      a.observer.observe(doc.documentElement, {subtree:true, childList:true,
+        attributes:true, attributeFilter:["class","aria-hidden","hidden"]});
+    }
+  }
+  function poll(a) {
+    if (!live(a)) { release(a); return; }
+    if (a.busy || a.polling) return;
+    a.polling = true;
+    const revision = a.revision;
+    void bounded(a.bridge.getNarrationState()).then(state => {
+      if (!live(a) || a.busy || revision !== a.revision) return;
+      if (state?.requestId !== a.id || state?.prepared !== true || state?.ended === true) {
+        release(a);
+      } else if (a.playing && state.playing !== true) {
+        release(a, true);
+      }
+    }).catch(() => { if (live(a) && revision === a.revision) release(a, true); })
+      .finally(() => { a.polling = false; });
+  }
+  async function nativeStart(a, resume) {
+    // The call itself is synchronous in the real Listen gesture.
+    const bridge = a.bridge;
+    const activation = bridge.activateFromGesture({purpose:"learn"});
+    const ready = await bounded(activation);
+    if (!live(a)) return;
+    if (ready?.ready !== true) throw new Error("activation refused");
+    if (!resume) {
+      const listening = await Promise.all([
+        listenEvent(a, "biblozooNarration", event => {
+          if (!live(a) || event?.requestId !== a.id) return;
+          if (event.type === "ended" || event.type === "invalidated") release(a);
+          else if (event.type === "failed") release(a, true);
+        }),
+        listenEvent(a, "biblozooAppLifecycle", event => {
+          if (event?.active === false || event?.active === true) release(a);
+        })
+      ]);
+      if (!live(a)) return;
+      if (listening.some(ok => !ok)) throw new Error("listener unavailable");
+      const prepared = await bounded(bridge.prepareNarration({soundId, requestId:a.id}),
+        () => stopNative(a));
+      if (!live(a)) { stopNative(a); return; }
+      if (prepared?.prepared !== true || prepared.requestId !== a.id ||
+          prepared.soundId !== soundId || !(prepared.durationMs > 0)) throw new Error("prepare refused");
+    }
+    const played = await bounded(bridge.playNarration({requestId:a.id}), () => stopNative(a));
+    if (!live(a)) { stopNative(a); return; }
+    if (played?.accepted !== true || played.requestId !== a.id) throw new Error("play refused");
+    a.playing = true;
+    a.busy = false;
+    paint(a, true);
+    if (a.timer == null) a.timer = root.setInterval(() => poll(a), 600);
+  }
+  async function toggle(button) {
+    const dialog = button.closest("[data-bz-help-narration-dialog]");
+    if (!dialog) return;
+    if (current && current.button !== button) stop();
+    let a = current;
+    if (a?.busy) return;
+    const resume = !!a;
+    if (!a) {
+      a = {button,dialog,native:nativeIOS(),bridge:api(),id:++serial,
+        audio:null,handles:[],playing:false,busy:false,polling:false,timer:null,revision:0};
+      if (!visible(a)) return;
+      current = a;
+      watch(a);
+    }
+    if (!live(a)) { release(a); return; }
+    a.revision++;
+    a.busy = true;
+    paint(a, a.playing, true);
+    try {
+      if (a.playing) {
+        if (a.native) {
+          const paused = await bounded(a.bridge.pauseNarration({requestId:a.id}));
+          if (!live(a)) return;
+          if (paused?.paused !== true || paused.requestId !== a.id) throw new Error("pause refused");
+        } else a.audio.pause();
+        if (!live(a)) return;
+        a.playing = false; a.busy = false; paint(a, false);
+      } else if (a.native) {
+        if (!a.bridge || !["activateFromGesture","prepareNarration","playNarration",
+          "pauseNarration","stopNarration","getNarrationState","addListener"].every(k => typeof a.bridge[k] === "function"))
+          throw new Error("native narration unavailable");
+        await nativeStart(a, resume);
+      } else {
+        if (!a.audio) {
+          a.audio = new root.Audio("../../verse_audio/instructions_" + key + ".mp3");
+          a.audio.onended = () => release(a);
+          a.audio.onerror = () => release(a, true);
+        }
+        // HTML play also originates in the actual user's gesture.
+        await bounded(a.audio.play(), () => { try { a.audio.pause(); } catch (_) {} });
+        if (!live(a)) { a.audio.pause(); return; }
+        a.playing = true; a.busy = false; paint(a, true);
+      }
+    } catch (_) { if (current === a) release(a, true); }
+    finally { if (current === a && !live(a)) release(a); }
+  }
+  doc.addEventListener("click", event => {
+    const button = event.target?.closest?.("[data-bz-help-listen]");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void toggle(button);
+  }, true);
+  doc.addEventListener("visibilitychange", () => { if (doc.hidden) stop(); });
+  root.addEventListener?.("pagehide", () => stop());
+  root.addEventListener?.("blur", () => stop());
+  root.BibloZooHelpNarration = Object.freeze({buttonHtml, stop});
+})(window);

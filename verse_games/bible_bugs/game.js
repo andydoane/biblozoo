@@ -1078,6 +1078,7 @@
       const mode = helpOverlay?.dataset.mode || "close";
 
       if (helpOverlay) {
+        window.BibloZooHelpNarration?.stop(helpOverlay);
         helpOverlay.classList.remove("is-open");
         helpOverlay.setAttribute("aria-hidden", "true");
       }

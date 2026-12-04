@@ -1735,3 +1735,38 @@ button.vm-complete-icon.is-pet-box:focus-visible {
 .bz-playground-welcome-paused #app * {
   animation-play-state: paused !important;
 }
+
+/* The Listen and Pause labels always occupy the same black pill. */
+.vm-game-help-listen {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  width: 140px;
+  min-width: 140px;
+  max-width: 140px;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #000;
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vm-game-help-listen:disabled { opacity: 0.75; }
+.vm-game-help-listen-status {
+  flex: 0 0 auto;
+  color: #333;
+  font-size: 14px;
+  text-align: center;
+}
+.vm-game-help-listen-status[hidden] { display: none; }

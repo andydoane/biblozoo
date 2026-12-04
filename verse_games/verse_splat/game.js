@@ -1294,9 +1294,10 @@ function renderModeScreen(){
 function overlayMarkup(){
   if (state.helpOpen){
     return `
-      <div class="vsp-overlay">
+      <div class="vsp-overlay" data-bz-help-narration-dialog>
         <div class="vsp-overlay-card">
           <div class="vsp-overlay-title vsp-overlay-title-help">How to Play</div>
+          ${window.BibloZooHelpNarration?.buttonHtml() || ""}
           <div class="vsp-overlay-copy">${nonGameHelpHtml()}</div>
           <div class="vsp-overlay-actions">
             <button class="vm-btn vsp-menu-action vsp-help-action" data-action="close-help">${state.helpBackMode ? 'Back' : 'OK'}</button>
@@ -1832,6 +1833,7 @@ function render(){
   }
 
   function closeHelp(){
+    window.BibloZooHelpNarration?.stop();
     const returnToMenu = state.helpBackMode && (state.screen === "game" || state.screen === "bonus");
 
     state.helpOpen = false;
