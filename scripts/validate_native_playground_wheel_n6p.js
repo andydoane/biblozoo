@@ -270,6 +270,58 @@ function menuResumeGuard(){
   assert.equal(actions.length,4,"no duplicate resume");
  }
 }
+function boardPreviewRoundTrip(){
+ const handlers={},actions=[],state={
+  screen:"selectLetter",selectedSpin:{kind:"prize",value:500,prize:{name:"Test"}},
+  uniqueLetters:["A","B","C"],revealedLetters:new Set(["A"]),
+  turnCount:2,baseCash:8500,prizeCash:300,prizeEarnings:[{letter:"A"}]
+ };
+ const initial=JSON.stringify({...state,revealedLetters:[...state.revealedLetters]});
+ const letter={dataset:{letter:"B"},disabled:false};
+ const app={innerHTML:""};
+ const scope={
+  state,app,document:{hidden:false,
+   getElementById:id=>id==="wobViewBoard"?{addEventListener:(type,fn)=>{handlers.view=fn;}}:null,
+   querySelector:selector=>selector===".wob-root.is-board-preview"?{addEventListener:(type,fn)=>{handlers.back=fn;}}:null,
+   querySelectorAll:()=>[letter]},
+  welcomePaused:false,nativeWheelMenuOpen:false,nativeWheelPending:false,nativeWheelFailure:false,
+  playgroundWelcome:{isPaused:()=>false},
+  escapeHtml:String,formatMoney:n=>"$"+n,totalCash:()=>8800,
+  prizeImageSrc:()=>"",prizeImageAlt:()=>"",
+  renderHelpOverlay:()=>"<help/>",renderGameMenuOverlay:()=>"<menu/>",
+  wireGameMenu:()=>actions.push("menu"),wireTapDownButton:(btn,fn)=>{handlers.letter=fn;},
+  handleLetterChoice:ch=>actions.push(ch),
+  verseBoardHtml:(options)=>{assert.equal(options,undefined,"no all-visible override");return "<board/>";},
+  fitVerseBoardSoon:()=>actions.push("fit")
+ };
+ vm.createContext(scope);
+ vm.runInContext(section(game,"  function rootHtml(","  function renderHelpOverlay()")+
+  section(game,"  function canNavigateLetterBoard() {","  function countUnrevealedLetter(")+
+  "\nthis.select=renderSelectLetterScreen;",scope);
+ scope.select();
+ assert.match(app.innerHTML,/View Game Board/);
+ assert.match(app.innerHTML,/data-letter="A"[^>]*disabled/);
+ scope.nativeWheelMenuOpen=true;handlers.view();
+ assert.equal(state.screen,"selectLetter","menu blocks preview");
+ scope.nativeWheelMenuOpen=false;
+ for(let i=0;i<3;i++){
+  handlers.view();
+  assert.equal(state.screen,"letterBoardPreview");
+  assert.match(app.innerHTML,/wobBoardPreviewBack[^>]*aria-label="Back to letter selection">◀/);
+  assert.match(app.innerHTML,/<board\/>/);
+  assert.doesNotMatch(app.innerHTML,/wobMenuPill|<menu\/>|<help\/>|data-letter=/);
+  scope.welcomePaused=true;handlers.back();
+  assert.equal(state.screen,"letterBoardPreview","Welcome Back blocks underlying preview tap");
+  scope.welcomePaused=false;handlers.back();
+  assert.equal(state.screen,"selectLetter");
+  assert.equal(JSON.stringify({...state,revealedLetters:[...state.revealedLetters]}),initial,
+   "preview leaves spin, prize, money, turn and revealed letters unchanged");
+ }
+ handlers.letter();handlers.view();handlers.letter();
+ assert.equal(state.screen,"selectLetter","in-flight letter choice blocks preview");
+ assert.equal(actions.filter(a=>a==="B").length,1,"single accepted letter tap");
+ assert.equal(actions.filter(a=>a==="fit").length,3);
+}
 function realGameMenu(){
  let menu;
  const actions=[];
@@ -314,5 +366,6 @@ function realGameMenu(){
  actualGameToneCallsites();
  menuResumeGuard();
  realGameMenu();
+ boardPreviewRoundTrip();
  console.log("N6p Wheel native 38 PCM, 36 exact source tones, verse/ref ended-only, spin/menu/PiP PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
