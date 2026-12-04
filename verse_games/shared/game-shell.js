@@ -2882,7 +2882,9 @@ ${showMute ? `<button
   }
   function live(a) { return current === a && visible(a); }
   function paint(a, playing, busy = false, failed = false) {
-    a.button.textContent = playing ? "⏸ Pause" : "▶ Listen";
+    // Draw the pause mark in CSS so iOS cannot substitute a color emoji.
+    a.button.textContent = playing ? "Pause" : "▶ Listen";
+    a.button.setAttribute("data-bz-help-playing", String(playing));
     a.button.disabled = busy;
     a.button.setAttribute("aria-busy", String(busy));
     const status = a.dialog.querySelector(".vm-game-help-listen-status");

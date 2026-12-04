@@ -37,6 +37,8 @@ for(const [dir,key] of Object.entries(map)){
   assert.ok(fs.statSync(mp3).size > 1000);
 }
 assert.match(css,/\.vm-game-help-listen\s*\{[\s\S]*?width: 140px;[\s\S]*?height: 44px;/);
+assert.match(css,/\.vm-game-help-listen\[data-bz-help-playing="true"\]::before\s*\{[^}]*content: "";[^}]*border-left: 3px solid currentColor;[^}]*border-right: 3px solid currentColor;/);
+assert.doesNotMatch(source,/\u23f8/,"no emoji-capable pause character in shared narration controller");
 assert.match(shell,/narration: false/);
 assert.match(read("verse_games/bible_bugs/game.js"),/BibloZooHelpNarration\?\.stop\(helpOverlay\)/);
 assert.match(read("verse_games/verse_splat/game.js"),/BibloZooHelpNarration\?\.buttonHtml/);
@@ -50,7 +52,7 @@ function harness(native=false,missing=false){
     classList:{contains:x=>x==="is-open"},getAttribute:()=>attrs.hidden||"false",
     querySelector:()=>status};
   const btn={isConnected:true,textContent:"▶ Listen",disabled:false,
-    closest:()=>dialog,setAttribute(){}};
+    closest:()=>dialog,setAttribute(k,v){this[k]=v;}};
   class Audio {
     constructor(src){calls.push(["audio",src]);this.currentTime=0;this.paused=true;world.audio=this;}
     play(){this.paused=false;calls.push(["play"]);return Promise.resolve();}
@@ -88,32 +90,32 @@ function harness(native=false,missing=false){
   let w=harness();
   assert.match(w.world.BibloZooHelpNarration.buttonHtml(),/▶ Listen/);
   assert.equal(w.calls.length,0,"no autoplay");
-  w.click();await flush();assert.equal(w.btn.textContent,"⏸ Pause");
+  w.click();await flush();assert.equal(w.btn.textContent,"Pause");assert.equal(w.btn["data-bz-help-playing"],"true");
   assert.equal(w.calls[0][1],"../../verse_audio/instructions_scripture_snake.mp3");
   w.world.audio.currentTime=1.5;
-  w.click();await flush();assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.world.audio.currentTime,1.5);
-  w.click();await flush();assert.equal(w.btn.textContent,"⏸ Pause");
-  w.world.BibloZooHelpNarration.stop(w.dialog);assert.equal(w.world.audio.currentTime,0);assert.equal(w.btn.textContent,"▶ Listen");
-  w.click();await flush();w.world.audio.onended();assert.equal(w.btn.textContent,"▶ Listen");
+  w.click();await flush();assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");assert.equal(w.world.audio.currentTime,1.5);
+  w.click();await flush();assert.equal(w.btn.textContent,"Pause");assert.equal(w.btn["data-bz-help-playing"],"true");
+  w.world.BibloZooHelpNarration.stop(w.dialog);assert.equal(w.world.audio.currentTime,0);assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");
+  w.click();await flush();w.world.audio.onended();assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");
   w.click();await flush();w.doc.hidden=true;w.listeners.visibilitychange();assert.equal(w.world.audio.paused,true);
   w=harness(true);
   w.click();assert.deepEqual(w.calls[0],["activate","learn"],"gesture activation synchronous");await flush();
-  assert.equal(w.btn.textContent,"⏸ Pause");assert.ok(w.calls.some(c=>c[1]==="game-instruction-scripture_snake"));
+  assert.equal(w.btn.textContent,"Pause");assert.equal(w.btn["data-bz-help-playing"],"true");assert.ok(w.calls.some(c=>c[1]==="game-instruction-scripture_snake"));
   assert.ok(!w.calls.some(c=>c[0]==="audio"),"native cannot use HTML fallback");
   const id=w.id();
-  w.click();await flush();assert.equal(w.btn.textContent,"▶ Listen");assert.ok(!w.playing());
-  w.click();await flush();assert.equal(w.id(),id);assert.equal(w.btn.textContent,"⏸ Pause");
-  w.events.biblozooNarration({requestId:id-1,type:"ended"});assert.equal(w.btn.textContent,"⏸ Pause");
-  w.events.biblozooNarration({requestId:id,type:"ended"});assert.equal(w.btn.textContent,"▶ Listen");
-  w.click();await flush();w.events.biblozooAppLifecycle({active:false});assert.equal(w.btn.textContent,"▶ Listen");assert.ok(!w.playing());
+  w.click();await flush();assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");assert.ok(!w.playing());
+  w.click();await flush();assert.equal(w.id(),id);assert.equal(w.btn.textContent,"Pause");assert.equal(w.btn["data-bz-help-playing"],"true");
+  w.events.biblozooNarration({requestId:id-1,type:"ended"});assert.equal(w.btn.textContent,"Pause");assert.equal(w.btn["data-bz-help-playing"],"true");
+  w.events.biblozooNarration({requestId:id,type:"ended"});assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");
+  w.click();await flush();w.events.biblozooAppLifecycle({active:false});assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");assert.ok(!w.playing());
   assert.equal(w.timers.size,0);
   w=harness(true);
   const pending=w.deferPrepare();w.click();await flush();assert.equal(typeof pending.resolve,"function");
   w.world.BibloZooHelpNarration.stop(w.dialog);pending.resolve();await flush();
   assert.ok(!w.calls.some(c=>c[0]==="playNative"),"close during prepare never plays");
-  assert.equal(w.btn.textContent,"▶ Listen");
+  assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");
   w=harness(true);const late=w.deferPlay();w.click();await flush();assert.equal(typeof late.resolve,"function");
-  w.dialog.isConnected=false;w.observer();late.resolve();await flush();assert.ok(!w.playing());assert.equal(w.btn.textContent,"▶ Listen");
+  w.dialog.isConnected=false;w.observer();late.resolve();await flush();assert.ok(!w.playing());assert.equal(w.btn.textContent,"▶ Listen");assert.equal(w.btn["data-bz-help-playing"],"false");
   w=harness(true,true);w.click();await flush();assert.equal(w.status.hidden,false);assert.ok(!w.calls.some(c=>c[0]==="audio"));
   console.log("How to Play narration: 17 asset mappings, fixed pill, web/native pause, completion, lifecycle and stale-request tests PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
