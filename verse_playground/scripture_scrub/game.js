@@ -1541,7 +1541,7 @@
   function continueScrubAfterReturn() {
     // On a task return while Help/Game Menu is open, keep its own pause
     // until the child actually presses Keep Scrubbing.
-    if(nativeScrubAudio && menuOpen){
+    if(menuOpen){
       welcomePaused=true;
       welcomeClock.pause();
       return true;
@@ -1779,15 +1779,12 @@
         window.VerseGameBridge.exitGame();
       },
       onOpen: () => {
-        if(nativeScrubAudio &&
-           (menuOpen || nativeScrubPending || nativeScrubFailure ||
-            playgroundWelcome?.isPaused?.()))return false;
+        if(menuOpen || playgroundWelcome?.isPaused?.() ||
+           (nativeScrubAudio && (nativeScrubPending || nativeScrubFailure)))return false;
         menuOpen=true;
-        if(nativeScrubAudio){
-          // Retain same canvas, progress, mower transform and virtual time.
-          pauseScrubForReturn();
-          void nativeScrubAudio.stop();
-        }
+        // Retain canvas, progress and virtual time; stop the mower/audio.
+        pauseScrubForReturn();
+        if(nativeScrubAudio) void nativeScrubAudio.stop();
         playUiTapSound();
         const root=document.getElementById("scrubGame");
         if(root)root.classList.add("scrub-is-paused");
@@ -1809,8 +1806,15 @@
           primeNativeScrubFromGesture("resume",scrubUiKey());
           return;
         }
+        if (playgroundWelcome?.isPaused?.()) {
+          const overlay=document.getElementById(MENU_OVERLAY_ID);
+          overlay?.classList.add("is-open");
+          overlay?.setAttribute("aria-hidden","false");
+          return;
+        }
         playUiTapSound();
         menuOpen=false;
+        continueScrubAfterReturn();
         const root=document.getElementById("scrubGame");
         if(root)root.classList.remove("scrub-is-paused");
       }

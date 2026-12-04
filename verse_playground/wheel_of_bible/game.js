@@ -397,7 +397,7 @@
   }
   function resumeWheelAfterReturn() {
     if (!welcomePaused) return true;
-    if(nativeWheelAudio && nativeWheelMenuOpen)return true;
+    if(nativeWheelMenuOpen)return true; // menu lock applies to web Help too
     if(nativeWheelAudio && !muted && !nativeWheelAudio.isReady())
       return false; // never release game clock without hot PCM bank
     welcomeClock.resume();
@@ -1400,11 +1400,25 @@
           nativeWheelMenuOpen=true;
           pauseWheelForReturn();
           nativeWheelAudio.tapUiFromGesture(nativeWheelUiKey(),.42);
+        } else {
+          if (nativeWheelMenuOpen || playgroundWelcome?.isPaused?.()) return false;
+          nativeWheelMenuOpen = true;
+          pauseWheelForReturn();
         }
         return true;
       },
       onClose: () => {
-        if(!nativeWheelAudio)return;
+        if(!nativeWheelAudio){
+          if (playgroundWelcome?.isPaused?.()) {
+            const overlay=document.getElementById(MENU_OVERLAY_ID);
+            overlay?.classList.add("is-open");
+            overlay?.setAttribute("aria-hidden","false");
+            return;
+          }
+          nativeWheelMenuOpen=false;
+          resumeWheelAfterReturn();
+          return;
+        }
         if(nativeWheelPending || playgroundWelcome?.isPaused?.()){
           // The shell closes DOM first. Keep the menu reachable after a
           // blocked Close while Welcome Back or a preflight is in flight.

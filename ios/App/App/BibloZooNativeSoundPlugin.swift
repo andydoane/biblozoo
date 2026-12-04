@@ -3540,6 +3540,34 @@ final class BibloZooNativeSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlaye
                 forResource: file, withExtension: "mp3",
                 subdirectory: "public/flashcards")
         }
+        // How to Play uses the existing explicit essential-voice narrator.
+        // Fixed IDs only; never accept a caller-supplied filename or URL.
+        let gameInstructions: [String: String] = [
+            "verse_scramble": "instructions_verse_scramble",
+            "traffic_tap": "instructions_traffic_tap",
+            "verse_launch": "instructions_verse_launch",
+            "food_slice": "instructions_food_slice",
+            "tower_of_bible": "instructions_tower_of_bible",
+            "scripture_snake": "instructions_scripture_snake",
+            "versey_bird": "instructions_versey_bird",
+            "dino_dash": "instructions_dino_dash",
+            "verse_munch": "instructions_verse_munch",
+            "verse_invaders": "instructions_verse_invaders",
+            "bible_bugs": "instructions_bible_bugs",
+            "verse_splat": "instructions_verse_splat",
+            "verse_jam": "instructions_verse_jam",
+            "scripture_scrub": "instructions_scripture_scrub",
+            "ghost_writer": "instructions_ghost_writer",
+            "verse_typer": "instructions_verse_typer",
+            "wheel_of_bible": "instructions_wheel_of_bible"
+        ]
+        if soundId.hasPrefix("game-instruction-") {
+            let key = String(soundId.dropFirst("game-instruction-".count))
+            guard let filename = gameInstructions[key] else { return nil }
+            return Bundle.main.url(
+                forResource: filename, withExtension: "mp3",
+                subdirectory: "public/verse_audio")
+        }
         // Short Learn instruction prompts are static, application-owned
         // files. The JS caller only supplies a fixed allowlisted key.
         let instructions: [String: String] = [

@@ -193,7 +193,7 @@ function actualGameToneCallsites(){
  assert.match(game,/cancelQueuedSpinTicks\(\)/);
  assert.match(game,/thawGameTimers\(\)/);
  assert.match(game,/if \(wheelSpinPending\) scheduleRemainingSpinTicks\(\)/);
- assert.match(game,/if\(nativeWheelAudio && nativeWheelMenuOpen\)return true/);
+ assert.match(game,/if\s*\(\s*nativeWheelMenuOpen\s*\)\s*return true/);
  assert.match(game,/if\(nativeWheelAudio && !muted && !nativeWheelAudio\.isReady\(\)\)/);
  assert.match(game,/playNativeWheelSpoken\("verse"\)|getVerseAudioCandidates\(\),\s*estimateListenMs\(\),"verse"/);
  assert.match(game,/getReferenceAudioCandidates\(\),1600,"ref"/);
@@ -234,6 +234,41 @@ function actualGameToneCallsites(){
  scope.nativeWheelMenuOpen=false;scope.muted=true;
  scope.actualPlay({midi:72,duration:.13,volume:.48});
  assert.equal(played.length,before,"no ghost notes on PiP/menu/mute");
+}
+// Exercise the actual resume path on both platforms, not only source spelling.
+function menuResumeGuard(){
+ for(const native of [false,true]){
+  const actions=[];
+  let ready=false;
+  const scope={
+   welcomePaused:true,nativeWheelMenuOpen:true,muted:false,
+   nativeWheelAudio:native?{isReady:()=>ready}:null,
+   welcomeClock:{resume:()=>actions.push("clock")},
+   pausedVisualAnimations:[{play:()=>actions.push("animation")}],
+   thawGameTimers:()=>actions.push("timers"),
+   wheelSpinPending:true,scheduleRemainingSpinTicks:()=>actions.push("ticks"),
+   pausedVerseRecording:true
+  };
+  vm.createContext(scope);
+  vm.runInContext(section(game,"  function resumeWheelAfterReturn() {",
+   "  let smartVerseRowsCacheKey")+ "\nthis.resume=resumeWheelAfterReturn;",scope);
+  assert.equal(scope.resume(),true,"return while Help/menu open");
+  assert.equal(scope.welcomePaused,true);
+  assert.deepEqual(actions,[],"Help/menu retains clock, animations and spin pause on both platforms");
+  scope.nativeWheelMenuOpen=false;
+  if(native){
+   assert.equal(scope.resume(),false,"unmuted native game requires ready PCM bank");
+   assert.equal(scope.welcomePaused,true);
+   assert.deepEqual(actions,[]);
+   ready=true;
+  }
+  assert.equal(scope.resume(),true);
+  assert.equal(scope.welcomePaused,false);
+  assert.equal(scope.pausedVerseRecording,false,"speech never auto-replays");
+  assert.deepEqual(actions,["clock","animation","timers","ticks"]);
+  assert.equal(scope.resume(),true);
+  assert.equal(actions.length,4,"no duplicate resume");
+ }
 }
 function realGameMenu(){
  let menu;
@@ -277,6 +312,7 @@ function realGameMenu(){
 (async()=>{
  await controllerAndNarration();
  actualGameToneCallsites();
+ menuResumeGuard();
  realGameMenu();
  console.log("N6p Wheel native 38 PCM, 36 exact source tones, verse/ref ended-only, spin/menu/PiP PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
