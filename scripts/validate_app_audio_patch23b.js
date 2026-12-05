@@ -65,7 +65,7 @@ function makeTutorial() {
     State: { screen: "todo" }, Screen: { TODO_DEV: "todo" },
     IMG_DIR: "verse_images/", TUTORIAL_STEPS: { LEARN_IN_PROGRESS: "learning" },
     getTutorialProgress: () => ({step: "intro"}),
-    renderZooTodoTutorialMissionRow: () => "<button>Mission</button>",
+    renderZooTodoTutorialMissionRow: ({action,text}) => `<button data-tutorial-action="${action}">${text}</button>`,
     getZooTodoTutorialPageNumber: () => page,
     hasPlayedZooTodoTutorialPageAudio: (n) => played.has(n),
     markZooTodoTutorialPageAudioPlayed: (n) => played.add(n),
@@ -82,7 +82,7 @@ function makeTutorial() {
     getRenders: () => renders, attempt: (n, options) => ctx.playZooTodoTutorialPageAudio(n, options),
     stop: (options) => ctx.stopZooTodoTutorialPageAudio(options),
     retryHtml: (n) => ctx.renderZooTodoTutorialAudioRetry(n),
-    pageHtml: (n) => ctx.renderZooTodoTutorialHtml(n),
+    pageHtml: (n, options) => ctx.renderZooTodoTutorialHtml(n, options),
     replayTap: (n) => {
       const btn={dataset:{tutorialReplay:String(n)}};
       const root={
@@ -92,6 +92,53 @@ function makeTutorial() {
       ctx.bindZooTodoTutorial(root);
       btn.onclick({preventDefault(){},stopPropagation(){}});
     } };
+}
+function testOnboardingVisualContracts() {
+  const t = makeTutorial();
+  for (const returning of [false,true]) {
+    const html=t.pageHtml(3,{forceReturning:returning});
+    const start=html.indexOf('class="todo-tutorial-mission-list"');
+    const first=html.indexOf('data-tutorial-action="learn-new-verse"');
+    const second=html.indexOf('data-tutorial-action="pick-different-verse"');
+    const standalone=html.indexOf('class="todo-tutorial-actions todo-tutorial-replay-standalone"');
+    const replay=html.indexOf('data-tutorial-replay="3"');
+    ok(start>=0 && first>start && standalone>first && replay>standalone,
+      "page 3 replay follows full-width learn action");
+    ok(returning ? second>first && second<standalone : second===-1,
+      "returning page puts speaker below both actions");
+    ok(/<\/div>\s*<div class="todo-tutorial-actions todo-tutorial-replay-standalone">/.test(html),
+      "speaker is a separate row outside the mission list");
+    equal((html.match(/data-tutorial-replay="3"/g)||[]).length,1,"exactly one speaker");
+    ok(!html.includes("todo-tutorial-learn-row"),"mission list no longer shares speaker row");
+  }
+  for (const n of [1,2]) {
+    const html=t.pageHtml(n);
+    ok(/class="todo-tutorial-actions todo-tutorial-replay-row"/.test(html),
+      "page "+n+" keeps speaker beside Next");
+    ok(html.indexOf('data-tutorial-replay="'+n+'"')<html.indexOf('data-tutorial-next='),
+      "speaker remains left of Next");
+  }
+  const nav=vm.runInNewContext(
+    snippet("const SVG_HOME = ", "const SVG_FORWARD = ")+
+    snippet("function homePillHtml(", "function learnInstructionLineHtml(")+
+    snippet("function tutorialBackPillHtml(", "function bindNewVersePickerHomePill(")+
+    "\n({home:homePillHtml(),back:tutorialBackPillHtml('Previous'),picker:tutorialBackPillHtml('Previous',true)})",
+    {escapeHtml:String});
+  ok(nav.home.includes('class="screen-home-pill no-zoom"'),"original Home base styling");
+  for(const html of [nav.back,nav.picker]){
+    ok(html.includes('class="screen-home-pill todo-tutorial-back-pill no-zoom"'),"Back shares Home pill styling");
+    ok(html.includes('class="nav-icon todo-tutorial-back-triangle" aria-hidden="true">◀'),"same game triangle inside Home icon box");
+  }
+  ok(nav.back.includes("data-tutorial-back"),"clipboard back binding unchanged");
+  ok(nav.picker.includes("data-home-pill"),"picker back binding unchanged");
+  const css=fs.readFileSync(path.resolve(__dirname,"../styles.css"),"utf8");
+  ok(!/^\s*\.todo-tutorial-back-pill\s*\{/m.test(css),"no separate back pill colors or dimensions");
+  ok(!/^\s*\.todo-tutorial-back-pill:active\s*\{/m.test(css),"same Home pressed styling");
+  ok(!css.includes("todo-tutorial-learn-row"),"no mission squeeze rule");
+  ok(/\.todo-tutorial-replay-standalone\s*\{[^}]*justify-content:\s*center/.test(css),
+    "standalone speaker centered");
+  ok(/\.todo-tutorial-replay-standalone > \.todo-tutorial-replay-btn\s*\{[^}]*min-height:\s*44px/.test(css),
+    "standalone speaker has usable compact height");
 }
 async function testTutorial() {
   // Pages 1–3 now always render the compact replay speaker. Page 4 retains
@@ -342,6 +389,7 @@ function testStructure() {
   ok(src.includes('window.BibloZooDailyQuestions?.onMuteChanged?.(muted);'), "Daily Questions mute bridge preserved");
 }
 (async () => {
+  testOnboardingVisualContracts();
   await testTutorial();
   await testVerseDetail();
   await testPet();

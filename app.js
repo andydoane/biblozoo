@@ -942,7 +942,7 @@ function bindHomePill(rootEl) {
 }
 
 function tutorialBackPillHtml(label, picker = false) {
-  return `<button class="screen-home-pill todo-tutorial-back-pill no-zoom" ${picker ? "data-home-pill" : "data-tutorial-back"} type="button" aria-label="${escapeHtml(label)}">◀</button>`;
+  return `<button class="screen-home-pill todo-tutorial-back-pill no-zoom" ${picker ? "data-home-pill" : "data-tutorial-back"} type="button" aria-label="${escapeHtml(label)}"><span class="nav-icon todo-tutorial-back-triangle" aria-hidden="true">◀</span></button>`;
 }
 
 function bindNewVersePickerHomePill(rootEl) {
@@ -20110,15 +20110,12 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
         </div>
 
         <div class="todo-tutorial-mission-list">
-          <div class="todo-tutorial-replay-row todo-tutorial-learn-row">
-            ${renderZooTodoTutorialReplay(3)}
           ${renderZooTodoTutorialMissionRow({
         action: "learn-new-verse",
         image: `${IMG_DIR}clipboard_bible.png`,
         text: isReturning ? "Continue Learning" : "Learn a New Verse",
         iconColor: "#40b9c5"
       })}
-          </div>
 
           ${isReturning
         ? renderZooTodoTutorialMissionRow({
@@ -20129,6 +20126,9 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
         })
         : ""
       }
+        </div>
+        <div class="todo-tutorial-actions todo-tutorial-replay-standalone">
+          ${renderZooTodoTutorialReplay(3)}
         </div>
       </div>
     `;

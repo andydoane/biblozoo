@@ -1751,29 +1751,26 @@ Zoo To-Do Clipboard Prototype
   pointer-events: none;
 }
 
-.todo-tutorial-learn-row > .todo-tutorial-mission-row {
-  flex: 1 1 0;
-  min-width: 0;
+/* Page 3 has full-width mission rows; the replay control is independent. */
+.todo-tutorial-replay-standalone {
+  align-items: center;
+  justify-content: center;
 }
 
-.todo-tutorial-back-pill {
-  min-width: 58px;
-  min-height: 42px;
-  background: rgba(255, 255, 255, .95);
-  color: #7f66c6;
+.todo-tutorial-replay-standalone > .todo-tutorial-replay-btn {
+  min-height: 44px;
+  padding-block: clamp(13px, 3vw, 18px);
+}
+
+/* Keep the Home pill's background, dimensions, shadow and pressed state.
+   Only the shared-game triangle glyph replaces the house artwork. */
+.todo-tutorial-back-triangle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
   font-size: 22px;
-  font-weight: 900;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, .24);
-}
-
-.practice-title-row .todo-tutorial-back-pill {
-  min-width: 0;
-  width: var(--tap);
-}
-
-.todo-tutorial-back-pill:active {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, .25);
+  line-height: 1;
 }
 
 .todo-tutorial-next-btn:active {
@@ -7066,6 +7063,35 @@ Zookeeper Stats Screen
 .practice-title-row .screen-home-pill .nav-icon {
   width: 24px;
   height: 24px;
+}
+
+/* Only the onboarding picker borrows the clipboard Home pill geometry.
+   Keep it in the picker header, with a matching right-hand grid track. */
+.practice-title-row:has(> .todo-tutorial-back-pill) {
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+}
+
+.practice-title-row .todo-tutorial-back-pill {
+  width: auto;
+  height: auto;
+  min-height: var(--tap);
+  padding: 0 14px;
+}
+
+@media (max-width: 380px) {
+  .practice-title-row:has(> .todo-tutorial-back-pill) {
+    grid-template-columns: 46px minmax(0, 1fr) 46px;
+  }
+
+  .practice-title-row .todo-tutorial-back-pill {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  .practice-title-row .todo-tutorial-back-pill .nav-icon {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .practice-title-row h2 {
