@@ -134,14 +134,14 @@ function harness(nativeMode = false) {
   n.requests[0].options.onInterrupted({ soundId: n.requests[0].id, positionMs: 1500 });
   assert.equal(n.c.learnAudioInterrupted.positionMs, 1500);
   n.requests[0].resolve({ ended: true, soundId: n.requests[0].id, reason: "native-ended" });
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve)); // drain cross-realm media promise callbacks
   assert.equal(n.transitions.length, 0);
   n.c.learnAudioInterrupted = null;
   n.c.startMeaningFromGesture(1500);
   assert.equal(n.primed(), 2);
   assert.equal(n.requests[1].options.positionMs, 1500);
   n.requests[1].resolve({ ended: true, soundId: n.requests[1].id, reason: "native-ended" });
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve)); // drain cross-realm media promise callbacks
   assert.deepEqual(n.transitions, ["chunks1"]);
   // Exercise the actual range response with a fully cached body, no network.
   const rangeCode = sw.slice(sw.indexOf("async function meaningRangeResponse("), sw.indexOf('self.addEventListener(\n  "fetch",'));
