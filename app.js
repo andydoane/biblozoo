@@ -746,6 +746,7 @@ function showDialog({
   actions = [],
   actionsClass = ""
 }) {
+  if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
   dlgTitle.textContent = title;
 
   if (bodyHtml) {
@@ -772,6 +773,7 @@ function showDialog({
 function closeDialog() {
   stopDailyQuestionPreviewAudio();
   overlay.classList.remove("show");
+  if (typeof releaseNewVersePickerInfo === "function") releaseNewVersePickerInfo();
   dlgActions.classList.remove(
     "pet-name-dialog-actions",
     "import-dialog-actions",
@@ -951,6 +953,7 @@ function bindNewVersePickerHomePill(rootEl) {
 
   btn.onclick = (e) => {
     e.stopPropagation();
+    if (typeof newVersePickerChoosing !== "undefined" && newVersePickerChoosing) return;
 
     try {
       audioEl.pause();
@@ -11639,7 +11642,8 @@ function go(nextScreen) {
     window.BibloZooDailyFeedGame?.stop?.();
   }
   if (from === Screen.NEW_VERSE_PICKER) {
-    stopNewVersePickerPreviewAudio();
+    if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
+    else stopNewVersePickerPreviewAudio();
   }
   State.isSliding = true;
 
@@ -11823,7 +11827,8 @@ function setScreen(screen) {
     State.screen === Screen.NEW_VERSE_PICKER &&
     screen !== Screen.NEW_VERSE_PICKER
   ) {
-    stopNewVersePickerPreviewAudio();
+    if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
+    else stopNewVersePickerPreviewAudio();
   }
   if (State.screen !== screen) {
     // Direct navigation must release Learn audio just like go().
@@ -21245,34 +21250,19 @@ window.addEventListener("resize", () => {
 });
 
 /* Shared New Verse audio preview. The picker never changes the selected verse. */
-const NEW_VERSE_SPEAKER_IMAGE = `${IMG_DIR}verse_preview_speaker.png`;
-let newVerseSpeakerImageChecked = false;
-let newVerseSpeakerImageReady = false;
+// One transient picker modal; var is deliberately initialized before any early
+// generic dialog can invoke its hoisted cleanup function.
+var newVersePickerInfo = null;
+let newVersePickerChoosing = false;
 let newVersePreviewAudio = null;
 let newVersePreviewVerseId = "";
 let newVersePreviewToken = 0;
 
-function updateNewVersePickerSpeakerArtwork(root = document) {
-  root.querySelectorAll(".new-verse-preview-icon").forEach((icon) => {
-    icon.classList.toggle("has-image", newVerseSpeakerImageReady);
-    icon.textContent = newVerseSpeakerImageReady ? "" : "🔈";
-  });
-}
-
-function checkNewVersePickerSpeakerImage() {
-  if (newVerseSpeakerImageChecked) return;
-  newVerseSpeakerImageChecked = true;
-
-  // Probe only once: until the optional PNG exists, keep the emoji visible.
-  const probe = new Image();
-  probe.onload = () => {
-    newVerseSpeakerImageReady = true;
-    updateNewVersePickerSpeakerArtwork();
-  };
-  probe.onerror = () => {
-    newVerseSpeakerImageReady = false;
-  };
-  probe.src = NEW_VERSE_SPEAKER_IMAGE;
+function setNewVersePickerPreviewNotice(message) {
+  if (!newVersePickerInfo) return;
+  newVersePickerInfo.notice = message;
+  const status = newVersePickerInfo.content?.querySelector?.("[data-picker-audio-status]");
+  if (status) status.textContent = message;
 }
 
 function updateNewVersePickerAudioButtons(root = document) {
@@ -21282,6 +21272,8 @@ function updateNewVersePickerAudioButtons(root = document) {
     const reference = button.dataset.versePreviewRef || "this verse";
     button.classList.toggle("is-playing", playing);
     button.setAttribute("aria-pressed", String(playing));
+    const label = button.querySelector?.("[data-picker-audio-label]");
+    if (label) label.textContent = playing ? "Stop" : "Listen to the Verse";
     button.setAttribute(
       "aria-label",
       `${playing ? "Stop listening to" : "Listen to"} ${reference}`
@@ -21321,19 +21313,18 @@ window.addEventListener("pagehide", () => {
 });
 
 function toggleNewVersePickerPreviewAudio(verseId) {
-  if (!verseId || State.screen !== Screen.NEW_VERSE_PICKER) return;
+  if (!verseId || State.screen !== Screen.NEW_VERSE_PICKER ||
+      document.hidden || newVersePickerInfo?.item.id !== verseId) return;
+  const session = newVersePickerInfo;
 
   const wasPlaying = !!newVersePreviewAudio &&
     newVersePreviewVerseId === verseId;
   stopNewVersePickerPreviewAudio();
+  setNewVersePickerPreviewNotice("");
   if (wasPlaying) return;
 
   if (muted) {
-    showDialog({
-      title: "Sound is off",
-      body: "Turn on sound to hear this verse.",
-      actions: [dlgBtn("OK", { onClick: closeDialog })]
-    });
+    setNewVersePickerPreviewNotice("Sound is off. Turn on sound to hear this verse.");
     return;
   }
 
@@ -21345,11 +21336,7 @@ function toggleNewVersePickerPreviewAudio(verseId) {
   if (window.BibloZooNativeOnlyOutput?.enabled === true) {
     const listen = window.BibloZooNativeLearnListen;
     if (!listen?.isAvailable?.()) {
-      showDialog({
-        title: "Verse audio unavailable",
-        body: "This verse couldn't play right now. You can still choose it.",
-        actions: [dlgBtn("OK", { onClick: closeDialog })]
-      });
+      setNewVersePickerPreviewNotice("This verse couldn't play right now. You can still choose it.");
       return;
     }
     const preview = { native: true };
@@ -21360,6 +21347,7 @@ function toggleNewVersePickerPreviewAudio(verseId) {
       token === newVersePreviewToken &&
       newVersePreviewAudio === preview &&
       newVersePreviewVerseId === verseId &&
+      newVersePickerInfo === session &&
       State.screen === Screen.NEW_VERSE_PICKER &&
       !muted && !document.hidden;
     const finish = () => {
@@ -21368,11 +21356,7 @@ function toggleNewVersePickerPreviewAudio(verseId) {
     const failed = () => {
       if (!isCurrent()) return;
       stopNewVersePickerPreviewAudio();
-      showDialog({
-        title: "Verse audio unavailable",
-        body: "This verse couldn't play right now. You can still choose it.",
-        actions: [dlgBtn("OK", { onClick: closeDialog })]
-      });
+      setNewVersePickerPreviewNotice("This verse couldn't play right now. You can still choose it.");
     };
     updateNewVersePickerAudioButtons();
     try {
@@ -21405,18 +21389,16 @@ function toggleNewVersePickerPreviewAudio(verseId) {
   newVersePreviewVerseId = verseId;
 
   const isCurrent = () =>
-    token === newVersePreviewToken && newVersePreviewAudio === audio;
+    token === newVersePreviewToken && newVersePreviewAudio === audio &&
+    newVersePickerInfo === session && State.screen === Screen.NEW_VERSE_PICKER &&
+    !muted && !document.hidden;
   const finish = () => {
     if (isCurrent()) stopNewVersePickerPreviewAudio();
   };
   const failed = () => {
     if (!isCurrent()) return;
     stopNewVersePickerPreviewAudio();
-    showDialog({
-      title: "Verse audio unavailable",
-      body: "This verse couldn't play right now. You can still choose it.",
-      actions: [dlgBtn("OK", { onClick: closeDialog })]
-    });
+    setNewVersePickerPreviewNotice("This verse couldn't play right now. You can still choose it.");
   };
 
   audio.addEventListener("ended", finish, { once: true });
@@ -21448,16 +21430,14 @@ function newVersePickerCardHtml(
   const learned =
     !!getVerseProgress(verseId)?.learnCompleted;
 
-  const actionLabel =
-    changeVerseMode ? "Select" : "Learn";
-
   return `
     <div class="new-verse-card-shell">
       <button
         class="new-verse-card no-zoom"
         type="button"
         data-new-verse-id="${escapeHtml(verseId)}"
-        aria-label="${actionLabel} ${escapeHtml(ref)}${learned ? ", learned" : ""}"
+        aria-haspopup="dialog"
+        aria-label="About ${escapeHtml(ref)}${learned ? ", learned" : ""}"
       >
       ${
         changeVerseMode && learned
@@ -21482,20 +21462,222 @@ function newVersePickerCardHtml(
       >
         ${escapeHtml(ref)}
       </div>
-      </button>
-      <button
-        class="new-verse-preview-audio no-zoom"
-        type="button"
-        data-new-verse-preview-id="${escapeHtml(verseId)}"
-        data-verse-preview-ref="${escapeHtml(ref)}"
-        aria-label="Listen to ${escapeHtml(ref)}"
-        aria-pressed="false"
-      >
-        <span class="new-verse-preview-icon${newVerseSpeakerImageReady ? " has-image" : ""}" aria-hidden="true">${newVerseSpeakerImageReady ? "" : "🔈"}</span>
+      <span class="new-verse-info-icon" aria-hidden="true">i</span>
       </button>
     </div>
   `;
 }
+
+// VP03: the same shared overlay switches between Info and Reading.
+// No selection or progress mutation until the explicit Choose action.
+function newVersePickerRouteSnapshot() {
+  const changeVerseMode = new URLSearchParams(window.location.search).get("changeVerse") === "1";
+  const mission = getDailyNewPetMissionContext();
+  const missionPicker = mission?.source === "daily_new_pet" && mission.awaitingVerse === true;
+  return {
+    changeVerseMode, missionPicker,
+    profileId: getProfileApi()?.getActiveProfileId?.() || "",
+    tutorial: !!isTutorialActive(),
+    missionKey: missionPicker ? JSON.stringify([
+      mission.profileId, mission.planId, mission.planDay, mission.taskId, mission.previewScope
+    ]) : ""
+  };
+}
+
+function newVersePickerInfoIsCurrent(session) {
+  if (!session || newVersePickerInfo !== session ||
+      State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
+      !session.trigger?.isConnected ||
+      JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(session.route)) return false;
+  const eligible = session.route.changeVerseMode ? VERSE_LIST : getUnlearnedVerseListItems();
+  return Array.isArray(eligible) && eligible.some(item => item.id === session.item.id);
+}
+
+function releaseNewVersePickerInfo() {
+  const session = newVersePickerInfo;
+  if (!session) return;
+  newVersePickerInfo = null;
+  stopNewVersePickerPreviewAudio();
+  session.content.remove();
+  overlay.classList.remove("vp03-picker-overlay", "vp03-reading");
+  app.inert = session.appWasInert;
+  navBar.inert = session.navWasInert;
+  if (!session.committing && session.trigger?.isConnected) {
+    session.trigger.focus({ preventScroll: true });
+  }
+}
+
+function fitNewVerseReadingText() {
+  const session = newVersePickerInfo;
+  if (!session || session.view !== "read") return;
+  const area = session.content.querySelector(".vp03-reading-area");
+  const text = session.content.querySelector(".vp03-reading-text");
+  if (!area || !text || area.clientHeight <= 0 || area.clientWidth <= 0) return;
+  // Use the existing Baloo font and measured DOM height. Respect user root
+  // font enlargement; never shrink below the preferred readable minimum.
+  const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+  let low = Math.ceil(rem * 1.25), high = Math.max(low, Math.floor(rem * 2.25));
+  let best = low;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    text.style.fontSize = mid + "px";
+    if (text.scrollHeight <= area.clientHeight && text.scrollWidth <= area.clientWidth) {
+      best = mid;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  text.style.fontSize = best + "px";
+  // The area scrolls only when even the minimum cannot fit. Auto margins
+  // center short text and collapse to zero when the full verse is taller.
+}
+
+function scheduleNewVerseReadingFit(session) {
+  const fit = () => {
+    if (newVersePickerInfo === session && session.view === "read") fitNewVerseReadingText();
+  };
+  requestAnimationFrame(fit);
+  document.fonts?.ready?.then(fit).catch(() => {});
+}
+
+function newVersePickerLengthHtml(item) {
+  const length = window.BibloZooVersePickerMetadata?.getVerseLength(item.verseText);
+  if (!length?.tier) return "";
+  const inactive = window.BibloZooVersePickerMetadata.INACTIVE_BAR_COLOR;
+  const bars = [1, 2, 3].map(n => '<span style="background:' +
+    (n <= length.tier ? length.color : inactive) + '"></span>').join("");
+  return '<div class="vp03-length" role="img" aria-label="' + length.wordCount +
+    ' words, length ' + length.tier + ' of 3"><span class="vp03-bars" aria-hidden="true">' +
+    bars + '</span><span aria-hidden="true">' + length.wordCount + ' words</span></div>';
+}
+
+function renderNewVersePickerInfo(session, focusTarget = "close") {
+  if (newVersePickerInfo !== session) return;
+  const item = session.item;
+  const reading = session.view === "read";
+  overlay.classList.toggle("vp03-reading", reading);
+  const listen = '<button type="button" class="dlg-btn vp03-listen no-zoom" data-new-verse-preview-id="' +
+    escapeHtml(item.id) + '" data-verse-preview-ref="' + escapeHtml(item.ref) +
+    '" aria-pressed="false"><span data-picker-audio-label>Listen to the Verse</span></button>' +
+    '<div class="vp03-audio-status" role="status" data-picker-audio-status>' +
+    escapeHtml(session.notice) + '</div>';
+  const backOrClose = reading
+    ? '<button class="vp03-corner vp03-back no-zoom" type="button" data-picker-back aria-label="Back to verse info">◀</button>'
+    : '<button class="vp03-corner vp03-close no-zoom" type="button" data-picker-close aria-label="Close verse info">×</button>';
+  session.content.innerHTML = backOrClose + (reading
+    ? '<div class="vp03-reading-main">' + listen +
+      '<div class="vp03-reading-area" tabindex="0" aria-label="Scripture"><div class="vp03-reading-text">' +
+      escapeHtml(item.verseText) + '</div></div>' +
+      '<div class="vp03-translation">' + escapeHtml(item.translation) + '</div></div>'
+    : '<div class="vp03-info-main"><div class="vp03-pet new-verse-card-pet" aria-hidden="true">' +
+      bibloPetVisualHtml(item.id, getBibloPetEmojiForVerseId(item.id)) + '</div>' +
+      listen + '<div class="vp03-summary"><h4>What’s this about?</h4><div>' +
+      escapeHtml(item.summary || "Read or listen to learn about this verse.") + '</div></div>' +
+      newVersePickerLengthHtml(item) +
+      '<button type="button" class="dlg-btn secondary vp03-read no-zoom" data-picker-read>Read Full Verse</button></div>' +
+      '<button type="button" class="dlg-btn vp03-choose no-zoom" data-picker-choose>Choose This Verse</button>');
+  const bind = (selector, action) => {
+    const button = session.content.querySelector(selector);
+    if (button) button.onclick = event => {
+      event.stopPropagation();
+      if (newVersePickerInfo !== session) return;
+      action();
+    };
+  };
+  bind("[data-picker-close]", () => closeDialog());
+  bind("[data-picker-back]", () => {
+    session.view = "info";
+    renderNewVersePickerInfo(session, "read");
+  });
+  bind("[data-picker-read]", () => {
+    session.view = "read";
+    renderNewVersePickerInfo(session, "back");
+  });
+  bind("[data-new-verse-preview-id]", () => {
+    if (newVersePickerInfoIsCurrent(session)) toggleNewVersePickerPreviewAudio(item.id);
+    else closeDialog();
+  });
+  bind("[data-picker-choose]", () => { void chooseNewVersePickerInfo(session); });
+  updateNewVersePickerAudioButtons(session.content);
+  session.content.querySelector("[data-picker-" + focusTarget + "]")?.focus({ preventScroll: true });
+  if (reading) scheduleNewVerseReadingFit(session);
+}
+
+function openNewVersePickerInfo(item, trigger) {
+  if (newVersePickerInfo || newVersePickerChoosing || State.screen !== Screen.NEW_VERSE_PICKER ||
+      State.isSliding || document.hidden || !item?.id || !trigger?.isConnected) return;
+  const route = newVersePickerRouteSnapshot();
+  const eligible = route.changeVerseMode ? VERSE_LIST : getUnlearnedVerseListItems();
+  if (!Array.isArray(eligible) || !eligible.some(verse => verse.id === item.id)) return;
+  showDialog({ title: item.ref || item.id });
+  const content = document.createElement("div");
+  content.className = "vp03-picker-content";
+  overlay.querySelector(".dialog").appendChild(content);
+  const session = { item, trigger, route, content, view: "info", notice: "", committing: false,
+    appWasInert: app.inert, navWasInert: navBar.inert };
+  newVersePickerInfo = session;
+  overlay.classList.add("vp03-picker-overlay");
+  app.inert = true;
+  navBar.inert = true;
+  renderNewVersePickerInfo(session);
+}
+
+async function chooseNewVersePickerInfo(session) {
+  if (newVersePickerChoosing || session?.view !== "info") return;
+  if (!newVersePickerInfoIsCurrent(session)) {
+    if (newVersePickerInfo === session) closeDialog();
+    return;
+  }
+  newVersePickerChoosing = true;
+  session.committing = true;
+  const verseId = session.item.id;
+  closeDialog(); // releases only the picker preview before Learn/mission owns audio
+  try {
+    if (session.route.changeVerseMode) {
+      await selectVerseAndReturnHome(verseId);
+    } else if (session.route.missionPicker) {
+      const started = await selectDailyNewPetMissionVerse(verseId);
+      if (!started) showDialog({
+        title: "Verse Unavailable",
+        body: "That verse could not be saved to this mission. Return to the mission and try again.",
+        actions: [dlgBtn("OK", { onClick: closeDialog })]
+      });
+    } else {
+      await startLearningNewVerse(verseId);
+    }
+  } finally {
+    newVersePickerChoosing = false;
+    if (State.screen === Screen.NEW_VERSE_PICKER && session.trigger?.isConnected &&
+        !overlay.classList.contains("show")) session.trigger.focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener("keydown", event => {
+  const session = newVersePickerInfo;
+  if (!session) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (session.view === "read") {
+      session.view = "info";
+      renderNewVersePickerInfo(session, "read");
+    } else closeDialog();
+  } else if (event.key === "Tab") {
+    const focusable = Array.from(session.content.querySelectorAll("button, [tabindex='0']"));
+    if (!focusable.length) return;
+    const index = focusable.indexOf(document.activeElement);
+    if (index < 0 || (event.shiftKey && index === 0) ||
+        (!event.shiftKey && index === focusable.length - 1)) {
+      event.preventDefault();
+      focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+    }
+  }
+});
+window.addEventListener("resize", () => {
+  if (newVersePickerInfo?.view === "read") scheduleNewVerseReadingFit(newVersePickerInfo);
+});
+window.visualViewport?.addEventListener("resize", () => {
+  if (newVersePickerInfo?.view === "read") scheduleNewVerseReadingFit(newVersePickerInfo);
+});
 
 async function selectVerseAndReturnHome(verseId) {
   if (!verseId) return;
@@ -21942,51 +22124,11 @@ function screenNewVersePicker(idx) {
 
   bindNewVersePickerHomePill(wrap);
   schedulePickerReferenceFitting(wrap);
-  checkNewVersePickerSpeakerImage();
-
-  wrap.querySelectorAll("[data-new-verse-preview-id]").forEach((button) => {
-    button.onclick = (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleNewVersePickerPreviewAudio(button.dataset.newVersePreviewId);
-    };
-  });
-  updateNewVersePickerAudioButtons(wrap);
-
   wrap.querySelectorAll("[data-new-verse-id]").forEach((btn) => {
-    btn.onclick = async (e) => {
-      e.stopPropagation();
-
-      const verseId = btn.getAttribute("data-new-verse-id") || "";
-      stopNewVersePickerPreviewAudio();
-
-      if (changeVerseMode) {
-        await selectVerseAndReturnHome(verseId);
-        return;
-      }
-
-      if (missionPicker) {
-        const started =
-          await selectDailyNewPetMissionVerse(
-            verseId
-          );
-
-        if (!started) {
-          showDialog({
-            title: "Verse Unavailable",
-            body:
-              "That verse could not be saved to this mission. Return to the mission and try again.",
-            actions: [
-              dlgBtn("OK", {
-                onClick: closeDialog
-              })
-            ]
-          });
-        }
-        return;
-      }
-
-      await startLearningNewVerse(verseId);
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      const item = verseItems.find(verse => verse.id === btn.dataset.newVerseId);
+      if (item) openNewVersePickerInfo(item, btn);
     };
   });
 
@@ -25086,6 +25228,8 @@ function screenGameMixFinished(idx) {
    7. Main Render
    ========================= */
 function render() {
+  // The picker DOM is about to be replaced; do not retain its modal or focus.
+  if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
   let savedDetailScrollTop = 0;
   let savedMyVersesScrollTop = 0;
   const pickerScrollSelector =

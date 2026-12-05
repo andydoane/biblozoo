@@ -33,8 +33,8 @@ assert(app.includes("if (muted) {\n    stopNewVersePickerPreviewAudio()"));
 assert(picker.includes('stage: "verse"'), "picker plays FULL verse, not ref+verse");
 assert(picker.includes("new Audio("), "browser fallback preserved only outside native guard");
 assert(!picker.includes("AudioContext"), "no WebAudio path introduced");
-assert(app.includes('data-new-verse-preview-id='), "card speaker button retained");
-assert(app.includes('data-new-verse-id='), "separate card selection intact");
+assert(app.includes('data-new-verse-preview-id='), "modal Listen button retained");
+assert(app.includes('data-new-verse-id=') && app.includes("data-picker-choose"), "tile opens Info; explicit Choose commits");
 
 function makeHarness({ native = true, ready = true, mute = false } = {}) {
   const calls = [];
@@ -44,6 +44,8 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
     dataset: { newVersePreviewId: id, versePreviewRef: id },
     classes: new Map(),
     attrs: new Map(),
+    label: {textContent: "Listen to the Verse"},
+    querySelector(selector) { return selector === "[data-picker-audio-label]" ? this.label : null; },
     classList: { toggle(name, on) { this.parent.classes.set(name, on); } },
     setAttribute(name, value) { this.attrs.set(name, value); }
   }));
@@ -61,9 +63,11 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
   let callback = null;
   let resolveStart = null;
   const audioSources = [];
+  const audioInstances = [];
   class WebAudio {
     constructor(src) {
       audioSources.push(src);
+      audioInstances.push(this);
       if (native) throw Error("Native picker illegally created HTML Audio");
       this.currentTime = 0;
       this.listeners = new Map();
@@ -105,16 +109,22 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
     stopDailyQuestionPreviewAudio() {},
     stopPetUnlockPackageSound() {}
   };
-  vm.runInNewContext(picker +
+  vm.createContext(context);
+  vm.runInContext(picker +
     "\nwindow.__test = {toggleNewVersePickerPreviewAudio, " +
     "stopNewVersePickerPreviewAudio, updateNewVersePickerAudioButtons};",
     context, { filename: "app.js:NewVersePicker" });
+  const setSession = id => vm.runInContext(
+    "if (newVersePickerInfo?.item.id !== " + JSON.stringify(id) + ") newVersePickerInfo = {item:{id:" +
+    JSON.stringify(id) + "},notice:\"\"};", context);
+  const notice = () => vm.runInContext("newVersePickerInfo?.notice || \"\"", context);
   const emit = (where, name) => {
     for (const fn of handlers[where].get(name) || []) fn();
   };
   return {
-    win, doc, state, dialogs, calls, buttons, audioSources, context,
-    toggle: id => win.__test.toggleNewVersePickerPreviewAudio(id),
+    win, doc, state, dialogs, calls, buttons, audioSources, audioInstances, context,
+    toggle: id => { setSession(id); win.__test.toggleNewVersePickerPreviewAudio(id); },
+    notice,
     stop: () => win.__test.stopNewVersePickerPreviewAudio(),
     nativeEvent: event => callback?.(event),
     currentCallback: () => callback,
@@ -130,6 +140,12 @@ async function run() {
   assert.deepEqual(Array.from(h.calls[0]), ["native-start", "john_3_16", "verse"],
     "real Play tap calls native full-verse owner");
   assert.equal(h.selected("john_3_16").attrs.get("aria-pressed"), "true");
+  assert.equal(h.selected("john_3_16").label.textContent, "Stop");
+  // Re-rendered Reading/Info controls must derive the label from the same request.
+  h.selected("john_3_16").label.textContent = "Listen to the Verse";
+  h.win.__test.updateNewVersePickerAudioButtons();
+  assert.equal(h.selected("john_3_16").label.textContent, "Stop");
+  assert.equal(h.calls.filter(x => x[0] === "native-start").length, 1);
   assert.equal(h.selected("psalm_23_4").attrs.get("aria-pressed"), "false");
   assert.equal(h.audioSources.length, 0, "native branch never creates HTML Audio");
   h.nativeEvent({ kind: "completed", stage: "reference" });
@@ -138,6 +154,7 @@ async function run() {
   h.nativeEvent({ kind: "completed", stage: "verse" });
   assert.equal(h.selected("john_3_16").attrs.get("aria-pressed"), "false",
     "only real native verse completion clears Stop button");
+  assert.equal(h.selected("john_3_16").label.textContent, "Listen to the Verse");
   h.resolveNative({ ready: true });
   await flush();
   assert.equal(h.dialogs.length, 0);
@@ -163,8 +180,8 @@ async function run() {
   failed.toggle("john_3_16");
   failed.nativeEvent({ kind: "failed", reason: "not-published" });
   assert.equal(failed.selected("john_3_16").attrs.get("aria-pressed"), "false");
-  assert.equal(failed.dialogs[0].title, "Verse audio unavailable");
-  assert(failed.dialogs[0].body.includes("still choose it"),
+  assert.equal(failed.dialogs.length, 0, "failure must not replace Info");
+  assert(failed.notice().includes("still choose it"),
     "playback failure does not block selecting verse");
 
   const interrupted = makeHarness();
@@ -194,17 +211,17 @@ async function run() {
   denied.toggle("john_3_16");
   denied.resolveNative({ ready: false, reason: "os-denied" });
   await flush();
-  assert.equal(denied.dialogs.length, 1, "genuine native refusal offers retry");
+  assert(denied.notice().includes("couldn't play"), "genuine native refusal offers inline retry");
   assert.equal(denied.selected("john_3_16").attrs.get("aria-pressed"), "false");
 
   const noBridge = makeHarness({ ready: false });
   noBridge.toggle("john_3_16");
-  assert.equal(noBridge.dialogs[0].title, "Verse audio unavailable");
+  assert(noBridge.notice().includes("couldn't play"));
   assert.equal(noBridge.audioSources.length, 0, "no native->Web fallback");
 
   const muted = makeHarness({ mute: true });
   muted.toggle("john_3_16");
-  assert.equal(muted.dialogs[0].title, "Sound is off");
+  assert(muted.notice().includes("Sound is off"));
   assert.equal(muted.calls.length, 0);
   const leave = makeHarness();
   leave.toggle("john_3_16");
@@ -218,11 +235,20 @@ async function run() {
     "Web/PWA preview retains original full-verse URL");
   assert.equal(browser.calls.length, 0, "Web/PWA never calls native");
   assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "true");
-  browser.stop();
+  browser.audioInstances[0].emit("ended");
   assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "false");
+  assert.equal(browser.selected("john_3_16").label.textContent, "Listen to the Verse");
+  browser.toggle("john_3_16");
+  browser.audioInstances[1].emit("error");
+  assert(browser.notice().includes("couldn't play"));
+  assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "false");
+  browser.toggle("john_3_16");
+  browser.stop();
+  browser.audioInstances[2].emit("error");
+  assert.equal(browser.notice(), "", "stale browser error after stop is ignored");
 
   console.log("N7i PASS: real picker native verse-only gesture, Stop/replay/card " +
     "switch/true end, native failure, mute, hidden/pagehide, stale callbacks, " +
-    "no Web output fallback, unchanged browser preview and selection markup.");
+    "no Web output fallback, unchanged browser preview and modal confirmation contract.");
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

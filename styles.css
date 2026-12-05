@@ -8759,64 +8759,220 @@ button *,
   font-family: "Baloo 2", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif !important;
 }
 
-/* Shared New Verse picker: independent selection and audio-preview targets. */
+/* VP03: one semantic tile, with the existing card style and an Info glyph. */
 .new-verse-picker-screen .new-verse-card-shell {
   position: relative;
   display: flex;
   min-width: 0;
 }
-.new-verse-picker-screen .new-verse-card-shell > .new-verse-card {
-  width: 100%;
-}
-.new-verse-picker-screen .new-verse-preview-audio {
+.new-verse-picker-screen .new-verse-card-shell > .new-verse-card { width: 100%; }
+.new-verse-info-icon {
   position: absolute;
-  z-index: 4;
-  top: clamp(10px, 2.4vw, 16px);
-  right: clamp(10px, 2.4vw, 16px);
-  width: 44px;
-  height: 44px;
-  padding: 5px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #333333;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: none;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-/* Keep a subtle playing cue without a border, disk, or shadow. */
-.new-verse-picker-screen .new-verse-preview-audio.is-playing .new-verse-preview-icon {
-  transform: scale(1.08);
-}
-.new-verse-picker-screen .new-verse-preview-audio:focus-visible {
-  outline: 3px solid #333333;
-  outline-offset: 3px;
-}
-.new-verse-picker-screen .new-verse-preview-icon {
-  display: block;
+  top: 5px;
+  right: 5px;
   width: 30px;
   height: 30px;
-  font-size: 25px;
-  line-height: 30px;
-  text-align: center;
-  transition: transform 160ms ease;
+  border-radius: 50%;
+  background: var(--purple);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
 }
-.new-verse-picker-screen .new-verse-preview-icon.has-image {
-  background: url("./verse_images/verse_preview_speaker.png") center / contain no-repeat;
-}
-/* Change Verse uses the upper-left for the learned checkmark. */
 .new-verse-picker-screen .new-verse-card-learned {
   right: auto;
   left: clamp(10px, 2.4vw, 16px);
 }
-@media (max-width: 380px) {
-  .new-verse-picker-screen .new-verse-preview-audio {
-    top: 8px;
-    right: 8px;
-  }
+
+/* Reuse the shared overlay, Baloo 2, rounded dialog buttons and white/purple
+   Learn cards. Only this dialog is restyled; all other modals remain intact. */
+#overlay.vp03-picker-overlay .dialog {
+  position: relative;
+  background: #fbf8f6;
+  color: #333333;
+  border: 4px solid #fff;
+  border-radius: 26px;
+  padding: clamp(10px, 3vw, 18px);
+  gap: 8px;
+  max-height: calc(100vh - 32px - var(--safeT) - var(--safeB));
+  max-height: calc(100dvh - 32px - var(--safeT) - var(--safeB));
+  overflow: hidden;
+}
+#overlay.vp03-picker-overlay #dlgTitle {
+  flex: 0 0 auto;
+  color: var(--purple);
+  font-size: clamp(22px, 6vw, 32px);
+  line-height: 1.05;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding-inline: 45px;
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#overlay.vp03-picker-overlay #dlgBody,
+#overlay.vp03-picker-overlay #dlgActions { display: none; }
+.vp03-picker-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 10px;
+}
+.vp03-corner {
+  position: absolute;
+  top: 8px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--purple);
+  font: inherit;
+  font-weight: 900;
+  font-size: 27px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.vp03-close { right: 8px; }
+.vp03-back { left: 8px; font-size: 21px; }
+.vp03-info-main, .vp03-reading-main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vp03-info-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  align-items: center;
+}
+.vp03-info-main > * { flex: 0 0 auto; }
+.vp03-pet.new-verse-card-pet {
+  width: clamp(66px, 14vh, 110px);
+  height: clamp(66px, 14vh, 110px);
+}
+.vp03-pet.new-verse-card-pet .biblopet-visual {
+  font-size: clamp(66px, 14vh, 110px);
+}
+.vp03-pet.new-verse-card-pet .biblopet-emoji-fallback {
+  font-size: clamp(54px, 11vh, 86px);
+}
+#overlay.vp03-picker-overlay .dlg-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 44px;
+  font-size: clamp(18px, 4.8vw, 22px);
+  font-weight: 900;
+  border-radius: 16px;
+  padding: 8px 12px;
+}
+#overlay.vp03-picker-overlay .vp03-listen {
+  background: #333333;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+#overlay.vp03-picker-overlay .vp03-listen::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  border-left: 12px solid currentColor;
+}
+#overlay.vp03-picker-overlay .vp03-listen.is-playing::before {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 2px;
+  background: currentColor;
+}
+#overlay.vp03-picker-overlay .vp03-read {
+  background: transparent;
+  color: var(--purple);
+  border: 2px solid var(--purple);
+  box-shadow: none;
+}
+#overlay.vp03-picker-overlay .vp03-choose {
+  background: var(--purple);
+  color: #fff;
+  box-shadow: 0 5px 0 rgba(0,0,0,.22);
+}
+.vp03-audio-status {
+  color: #333;
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: center;
+}
+.vp03-audio-status:empty { display: none; }
+.vp03-summary {
+  text-align: center;
+  font-size: clamp(18px, 5vw, 23px);
+  line-height: 1.15;
+  font-weight: 700;
+}
+.vp03-summary h4 { color: var(--purple); margin: 0 0 4px; font-size: 1em; font-weight: 900; }
+.vp03-length {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 20px;
+  color: #333;
+  font-weight: 900;
+}
+.vp03-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 30px;
+}
+.vp03-bars span { width: 12px; height: 12px; border-radius: 3px; }
+.vp03-bars span:nth-child(2) { height: 21px; }
+.vp03-bars span:nth-child(3) { height: 30px; }
+#overlay.vp03-reading .dialog {
+  height: min(90vh, calc(100vh - 32px - var(--safeT) - var(--safeB)));
+  height: min(90dvh, calc(100dvh - 32px - var(--safeT) - var(--safeB)));
+}
+.vp03-reading-main { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.vp03-reading-area {
+  flex: 1 1 auto;
+  min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.vp03-reading-text {
+  flex: 0 0 auto;
+  margin: auto 0;
+  width: 100%;
+  color: #333;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vp03-translation { flex: 0 0 auto; text-align: center; font-size: 16px; font-weight: 700; color: #333; }
+#overlay.vp03-picker-overlay button:focus-visible,
+.vp03-reading-area:focus-visible { outline: 3px solid #333; outline-offset: -3px; }
+@media (max-height: 600px) {
+  .vp03-info-main, .vp03-reading-main, .vp03-picker-content { gap: 6px; }
+  .vp03-pet.new-verse-card-pet { width: 64px; height: 64px; }
+  .vp03-pet.new-verse-card-pet .biblopet-visual { font-size: 64px; }
 }
 
 /* The first-time Zoo To-Do clipboard shares Daily's illustrated background.
