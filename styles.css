@@ -8763,7 +8763,16 @@ button *,
   font-family: "Baloo 2", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif !important;
 }
 
-/* VP04: existing two-column tiles, with a centered starter-pack action. */
+/* VP04/05: existing two-column tiles, centered discovery actions. */
+.new-verse-picker-screen .vp05-picker-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.new-verse-picker-screen .vp05-picker-actions .carousel-main {
+  margin: 0;
+}
 .new-verse-picker-screen .vp04-explore-all {
   flex: 0 0 auto;
   align-self: center;
