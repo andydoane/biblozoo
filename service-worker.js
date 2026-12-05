@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Dec_05_vp05_suggested_verses";
+const CACHE_VERSION = "2026_Dec_05_vp06_topic_picker";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =
@@ -273,6 +273,18 @@ const FEED_ASSET_PATHS = [
   "./verse_images/daily_questions/dq_feed_chomp.mp3"
 ];
 
+// Owner-supplied square art is optional until it arrives. Missing art must
+// never fail the shell install; the topic tile has a local fallback.
+const TOPIC_ART_PATHS = [
+  "who_god_is","gods_creation","jesus","forgiveness_salvation","faith_trust",
+  "courage_comfort","love_kindness","wise_choices","prayer_praise",
+  "gods_word_promises","holy_spirit","gods_kingdom"
+].map(id => "./verse_images/verse_picker_topics/" + id + ".png");
+
+async function precacheVersePickerTopicArt(cache) {
+  await Promise.allSettled(TOPIC_ART_PATHS.map(path => cache.add(new URL(path, APP_ROOT).href)));
+}
+
 const CORE_URLS = CORE_PATHS.map(
   (path) => new URL(path, APP_ROOT).href
 );
@@ -426,6 +438,7 @@ self.addEventListener(
       await cache.addAll(CORE_URLS);
       await precacheActivityShells(cache);
       await precacheDailyFeedAssets(cache);
+      await precacheVersePickerTopicArt(cache);
       await cacheAllVerseData(cache);
     })());
   }
