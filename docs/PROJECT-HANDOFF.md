@@ -1,6 +1,22 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — VP01 verse picker content audit (December 5, 2026 US Eastern)
+## CURRENT — VP02 verse picker metadata and catalog helpers (December 5, 2026 US Eastern)
+
+Owner merged VP01 [#288](https://github.com/andydoane/biblozoo/pull/288) at `ac363e97c0e28dc94a969d9a7d7854d83a1ab67e`; exact [post-merge CI #47535544784](https://github.com/andydoane/biblozoo/actions/runs/47535544784) SUCCESS. No open ios-prep PR at initial inspection. Owner provided 123-row reviewed workbook and explicitly authorized VP02. All 123 summary strings matched the workbook's entire column (62 Edit? marks, 63 actual differences from merged audit), after agreed Mark 1:17 period and Mark 10:45 “others” correction. All IDs, reference labels, counts, tiers and topic strings matched the workbook and master audit; no category changes. [Approved master table](VP01-VERSE-PICKER-CONTENT-AUDIT.md) and [roadmap](VERSE-PICKER-PR-ROADMAP.md).
+
+VP02 candidate: exactly 123 published JSONs gain top-level summary and topics, no changes to existing parsed fields; each original file independently re-read and checked for matching published/internal ID/ref/BSB and computed Unicode count/tier, then generated JSON parsed and compared minus new fields to its original. No unpublished or manifest edits. All 12 approved topic IDs/labels/order, six starter IDs and exact tier colors centralized in `verse_games/shared/verse-picker-metadata.js`; pure word count/length and normalization helpers; `loadVerseList()` adds only summary/topics to existing catalog entries with safe empty fallback (no change to eligibility, ordering or selection). No UI, audio, profile, progress, rewards, permissions, age gate, native/Swift or release changes. New script in index before app, existing build copies verse_games/verse_data, precache new helper and bump cache version to 2026_Dec_05_vp02_picker_metadata; existing verse-data precache unchanged.
+
+Validation: GitHub connector pre-write comparisons passed all 123, branch compare confirmed 123 metadata files plus approved table before helper changes. Node regression `scripts/validate_vp02_picker_metadata.js` wired into ios-prep validation, includes exact table coverage, tags/counts/tier boundaries, actual loader VM, safe fallback, built package check and one-time original JSON comparison against verified base in PR CI. Owner summary length exceptions preserved (Genesis 1:1 3, Isaiah 46:9–10 4, Romans 6:23 13). Local full Node/build unavailable from connector-only repository environment; final exact-head CI and physical smoke test pending. #286 Meaning physical acceptance not reported here. No claim of new Xcode or device PASS.
+
+| Current work | Status | Next gate |
+| --- | --- | --- |
+| VP01 | MERGED; exact post-merge CI SUCCESS; owner spreadsheet approved | None |
+| VP02 metadata/helpers | Candidate, no UI behavior change | Green exact-head CI and owner review/merge, smoke-test existing picker/Learn/Meaning offline |
+| VP03–VP06 | PLANNED, not implemented | Separate owner authorization after VP02 gate |
+
+**One next action:** owner reviews VP02, merges after green checks; existing picker and Learn/Meaning should behave exactly as before (test on owner-approved device; no uninstall/reset). Preserve N7i optional preview owner, essential Meaning voice, tutorial/mission/reward and data privacy/release HOLD. No implementation of VP03 until separately requested.
+
+## HISTORICAL — VP01 verse picker content audit candidate (December 5, 2026 US Eastern; merged #288 and owner approved)
 
 Owner merged roadmap [#287](https://github.com/andydoane/biblozoo/pull/287) at `859daecfca31a237679c0a7466e4794ce0bedc35`; exact [post-merge CI #47532227481](https://github.com/andydoane/biblozoo/actions/runs/47532227481) SUCCESS. No open ios-prep PR at initial inspection. Owner explicitly authorized VP01 only. [Content audit / proposed 123-row master table](VP01-VERSE-PICKER-CONTENT-AUDIT.md) and [roadmap](VERSE-PICKER-PR-ROADMAP.md) are current.
 

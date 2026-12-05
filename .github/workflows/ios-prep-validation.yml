@@ -92,6 +92,17 @@ jobs:
       - name: Audit all 124 published BSB verses and inactive fallback
         run: node scripts/validate_release_bsb_verse_corpus.js
 
+      - name: Validate VP02 approved verse picker metadata and actual catalog loader
+        run: node scripts/validate_vp02_picker_metadata.js
+
+      - name: Verify VP02 original verse fields against pre-metadata base
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'ac363e97c0e28dc94a969d9a7d7854d83a1ab67e'
+        env:
+          VP02_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$VP02_BASE"
+          node scripts/validate_vp02_picker_metadata.js --base "$VP02_BASE"
+
       - name: Verify production iOS developer controls are hidden
         run: node scripts/validate_native_production_dev_hardening.js
 
@@ -766,6 +777,9 @@ jobs:
 
       - name: Build production web bundle for Capacitor
         run: npm run build
+
+      - name: Verify VP02 built picker metadata assets
+        run: node scripts/validate_vp02_picker_metadata.js
 
       - name: Validate About Me lifecycle and bundled local media
         run: node scripts/validate_ios_about_me.js --dist

@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Dec_04_learn_meaning_narration";
+const CACHE_VERSION = "2026_Dec_05_vp02_picker_metadata";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =
@@ -108,6 +108,7 @@ const CORE_PATHS = [
   "./flashcards/vendor/soundtouchjs-2.1.1/constants.js",
   "./flashcards/vendor/soundtouchjs-2.1.1/SoundTouchNode.js",
   "./flashcards/vendor/soundtouchjs-2.1.1/soundtouch-processor.js",
+  "./verse_games/shared/verse-picker-metadata.js",
   "./app.js",
   "./verse_images/tutorial_replay_speaker.png",
 
