@@ -30,8 +30,8 @@ const screen = extract("screenNewVersePicker");
 assert.match(screen, /openNewVersePickerInfo\(item, btn\)/);
 assert.doesNotMatch(screen, /startLearningNewVerse\(|selectVerseAndReturnHome\(|selectDailyNewPetMissionVerse\(/);
 assert.match(extract("closeDialog"), /releaseNewVersePickerInfo\(\)/);
-assert.match(extract("go"), /if \(newVersePickerInfo\) closeDialog\(\)/);
-assert.match(extract("render"), /if \(newVersePickerInfo\) closeDialog\(\)/);
+assert.match(extract("go"), /newVersePickerInfo\) closeDialog\(\)/);
+assert.match(extract("render"), /newVersePickerInfo\) closeDialog\(\)/);
 assert.match(src, /if \(e.target === overlay\) closeDialog\(\)/);
 assert.match(css, /#overlay\.vp03-picker-overlay \.dialog[\s\S]*?100dvh/);
 assert.match(css, /\.vp03-reading-area\s*\{[\s\S]*?overflow: auto/);
@@ -75,6 +75,8 @@ function harness(mode) {
     showDialog(){classes.add("show");},closeDialog(){env.releaseNewVersePickerInfo();classes.delete("show");},
     stopNewVersePickerPreviewAudio(){calls.push("stop");},toggleNewVersePickerPreviewAudio(id){calls.push(["listen",id]);},
     updateNewVersePickerAudioButtons(){},requestAnimationFrame(fn){fn();},dlgBtn(){return {};},
+    selectVerseAndReturnHome:selection("change"),selectDailyNewPetMissionVerse:selection("mission"),
+    startLearningNewVerse:selection("learn"),
   };
   vm.createContext(env);
   vm.runInContext("var newVersePickerInfo=null;let newVersePickerChoosing=false;\n"+

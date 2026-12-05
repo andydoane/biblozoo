@@ -8925,10 +8925,10 @@ button *,
   height: min(90vh, calc(100vh - 32px - var(--safeT) - var(--safeB)));
   height: min(90dvh, calc(100dvh - 32px - var(--safeT) - var(--safeB)));
 }
-.vp03-reading-main { flex: 1 1 auto; }
+.vp03-reading-main { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .vp03-reading-area {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 80px;
   display: flex;
   flex-direction: column;
   overflow: auto;

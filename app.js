@@ -746,7 +746,7 @@ function showDialog({
   actions = [],
   actionsClass = ""
 }) {
-  if (newVersePickerInfo) closeDialog();
+  if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
   dlgTitle.textContent = title;
 
   if (bodyHtml) {
@@ -771,7 +771,7 @@ function showDialog({
 }
 
 function closeDialog() {
-  releaseNewVersePickerInfo();
+  if (typeof releaseNewVersePickerInfo === "function") releaseNewVersePickerInfo();
   stopDailyQuestionPreviewAudio();
   overlay.classList.remove("show");
   dlgActions.classList.remove(
@@ -953,6 +953,7 @@ function bindNewVersePickerHomePill(rootEl) {
 
   btn.onclick = (e) => {
     e.stopPropagation();
+    if (typeof newVersePickerChoosing !== "undefined" && newVersePickerChoosing) return;
 
     try {
       audioEl.pause();
@@ -11641,7 +11642,7 @@ function go(nextScreen) {
     window.BibloZooDailyFeedGame?.stop?.();
   }
   if (from === Screen.NEW_VERSE_PICKER) {
-    if (newVersePickerInfo) closeDialog();
+    if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
     else stopNewVersePickerPreviewAudio();
   }
   State.isSliding = true;
@@ -11826,7 +11827,7 @@ function setScreen(screen) {
     State.screen === Screen.NEW_VERSE_PICKER &&
     screen !== Screen.NEW_VERSE_PICKER
   ) {
-    if (newVersePickerInfo) closeDialog();
+    if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
     else stopNewVersePickerPreviewAudio();
   }
   if (State.screen !== screen) {
@@ -25228,7 +25229,7 @@ function screenGameMixFinished(idx) {
    ========================= */
 function render() {
   // The picker DOM is about to be replaced; do not retain its modal or focus.
-  if (newVersePickerInfo) closeDialog();
+  if (typeof newVersePickerInfo !== "undefined" && newVersePickerInfo) closeDialog();
   let savedDetailScrollTop = 0;
   let savedMyVersesScrollTop = 0;
   const pickerScrollSelector =
