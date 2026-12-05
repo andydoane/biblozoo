@@ -1,5 +1,11 @@
 # BibloZoo — Verse picker discovery and onboarding PR roadmap
 
+## CURRENT — VP06d Holy Spirit topic artwork shadow (December 5, 2026 US Eastern)
+
+VP06c [#297](https://github.com/andydoane/biblozoo/pull/297) merged at `81546a69bd71f8f76fc69a4446776d00f759668b`; owner reports the compact length pill did the trick. Owner subsequently uploaded all 12 topic PNGs and corrected the Salvation filename. Current ios-prep `4d31c5ffcbde0113a31724e1700c50070e7775ea`, exact [CI #47582652212](https://github.com/andydoane/biblozoo/actions/runs/47582652212) SUCCESS; no open ios-prep PR at inspection. Scoped owner acceptance only. Owner requests a subtle shadow on the Holy Spirit dove that scales similarly on iPhone/iPad.
+
+VP06d: verified holy_spirit.png header (512×512 indexed PNG, tRNS with transparent and partial-alpha entries); all original PNGs preserved. Holy Spirit image only receives transparent CSS background and silhouette drop-shadow, 0.02em vertical offset, 0.025em blur, charcoal 38% opacity, font size matches existing artwork clamp 74px/18vw/130px (about 1.5–2.6px offset and 1.85–3.25px blur). Images precede fallback emoji; adjacent sibling CSS hides fallback behind an available image and reveals it on image error, no :has() dependency. Other icon appearance, tile layout, navigation, data and audio unchanged. Refresh PWA cache; existing CI-wired VP03 regression adds responsive scoped CSS and actual fallback markup checks. Syntax and focused CSS/12-topic render assertions PASS; full CI and real device rendering pending. Owner checks phone/iPad for subtle proportional dove silhouette, no rectangular shadow or double emoji, other icons unchanged; verify offline images/fallback. No main, build number, distribution, privacy/permissions, native policy, rewards or public-release HOLD changes.
+
 ## CURRENT — VP06c compact length pill (December 5, 2026 US Eastern)
 
 VP06b [#296](https://github.com/andydoane/biblozoo/pull/296) merged at `a724daa2420bf513e86b52b826c499b4e4b94b1d`; exact [post-merge CI #47577434848](https://github.com/andydoane/biblozoo/actions/runs/47577434848) SUCCESS; no open ios-prep PR at inspection. Owner reports VP06b doing what they want, with one adjustment: length pill should fit its contents rather than span two tiles. Scoped owner acceptance only, not a new comprehensive device/audio/art report.

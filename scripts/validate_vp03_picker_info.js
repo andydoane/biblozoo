@@ -58,6 +58,11 @@ assert.match(legendStyle, /max-width: 100%;/);
 assert.match(legendStyle, /padding-inline: clamp\(14px, 4vw, 24px\);/);
 assert.match(legendStyle, /flex-wrap: wrap/);
 assert.match(css, /\.new-verse-picker-screen \.vp06-topic-heading\s*\{[^}]*width: 100%/);
+// VP06d: only the Holy Spirit image receives a proportional silhouette shadow.
+assert.match(css, /\.vp06-topic-art\s*\{[^}]*width: min\(100%, clamp\(74px, 18vw, 130px\)\);/);
+assert.match(css, /\.vp06-topic-card\[data-picker-topic="holy_spirit"\] \.vp06-topic-art img\s*\{[^}]*background: transparent;[^}]*font-size: clamp\(74px, 18vw, 130px\);[^}]*filter: drop-shadow\(0 0\.02em 0\.025em rgba\(51, 51, 51, 0\.38\)\);/);
+assert.match(css, /\.vp06-topic-art img:not\(\[hidden\]\) \+ span\s*\{[^}]*visibility: hidden;/);
+assert.match(css, /\.vp06-topic-art img\[hidden\]\s*\{[^}]*display: none;/);
 assert.match(css, /\.vp03-reading-main > \.vp03-audio-status\s*\{[^}]*flex: 0 0 auto/);
 assert.match(css, /\.vp03-info-main\s*\{[\s\S]*?overflow-y: auto/);
 assert.match(css, /\.new-verse-info-icon\s*\{[\s\S]*?pointer-events: none/);
@@ -298,6 +303,8 @@ function verifyStarterPack() {
     assert.ok(current.innerHTML.includes('data-picker-topic="'+topic.id+'"'));
   }
   assert.match(current.innerHTML,/onerror="this.hidden=true"/);
+  assert.equal((current.innerHTML.match(/<img src="[^"]+" alt="" onerror="this.hidden=true"><span>/g)||[]).length,12);
+  assert.match(current.innerHTML,/data-picker-topic="holy_spirit"[^>]*><span class="vp06-topic-art" aria-hidden="true"><img src="[^"]*holy_spirit\.png" alt="" onerror="this.hidden=true"><span>🕊️<\/span>/);
   assert.match(read("service-worker.js"),/await precacheVersePickerTopicArt\(cache\)/);
   assert.match(read("service-worker.js"),/Promise\.allSettled\(TOPIC_ART_PATHS\.map/);
   assert.match(current.innerHTML,/data-picker-topic="jesus" disabled/);
