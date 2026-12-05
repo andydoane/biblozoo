@@ -164,7 +164,110 @@ function harness(mode) {
     click:selector=>nodes.get(selector)?.onclick({stopPropagation(){}}),setProfile:v=>profile=v,
     setLearned:v=>learned=v,setMission:v=>mission=v,finish:v=>finish(v)};
 }
+// VP04: exercise real screen markup and both navigation handlers in a DOM-shaped VM.
+function verifyStarterPack() {
+  const starterIds = Array.from(meta.STARTER_VERSE_IDS);
+  const expected = ["genesis_1_1","philippians_4_13","john_3_16","proverbs_3_5","psalm_46_1","1_peter_5_7"];
+  assert.deepEqual(starterIds,expected);
+  const other = "acts_16_31";
+  const catalog = [other,...starterIds.slice().reverse()].map(id=>({id,ref:id,verseText:"A verse."}));
+  let learned = new Set(), profile = "fresh", tutorial = true, mission = null, search = "";
+  let current, renders = 0, focus = 0, routes = [], previewStops = 0;
+  const scroll = {scrollTop:123};
+  function makeRoot() {
+    const nodes = new Map();
+    const root = {innerHTML:"",isConnected:true,querySelector(selector) {
+      const attr = selector.match(/^\[([^\]]+)\]$/)?.[1];
+      if (!attr || !this.innerHTML.includes(attr)) return null;
+      if (!nodes.has(attr)) nodes.set(attr,{onclick:null,focus(){focus++;}});
+      return nodes.get(attr);
+    },querySelectorAll(selector) {
+      if (selector !== "[data-new-verse-id]") return [];
+      return Array.from(this.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>({dataset:{newVerseId:m[1]}}));
+    }};
+    return root;
+  }
+  const Screen = {NEW_VERSE_PICKER:"picker",TODO_DEV:"tutorial",TITLE:"title"};
+  const env = {URLSearchParams, Screen, State:{screen:"picker",isSliding:false,tutorialPickerLibraryProfileId:null},
+    window:{location:{get search(){return search;}},BibloZooVersePickerMetadata:meta},
+    document:{hidden:false,createElement:makeRoot},VERSE_LIST:catalog,
+    getUnlearnedVerseListItems:()=>catalog.filter(x=>!learned.has(x.id)),
+    getDailyNewPetMissionContext:()=>mission,getProfileApi:()=>({getActiveProfileId:()=>profile}),
+    isTutorialActive:()=>tutorial,getVerseProgress:id=>({learnCompleted:learned.has(id)}),
+    escapeHtml:escape,bibloPetVisualHtml:()=>"<span>pet</span>",getBibloPetEmojiForVerseId:()=>"pet",
+    homePillHtml:()=>'<button data-home-pill>Home</button>',
+    schedulePickerReferenceFitting(){},makeSlide:({inner})=>inner,
+    stopNewVersePickerPreviewAudio(){previewStops++;},primeZooTodoTutorialNativeAudioFromGesture(){},
+    audioEl:{pause(){},currentTime:0},go(dest){routes.push(dest);env.State.screen=dest;},
+    returnFromDailyNewPetLearn(){routes.push("mission board");},
+    app:{querySelector(sel){return sel.endsWith(".practice-scroll-wrap")?scroll:current?.querySelector("[data-home-pill]");}},
+    render(){if(current)current.isConnected=false;renders++;current=env.screenNewVersePicker(0);}
+  };
+  vm.createContext(env);
+  vm.runInContext("var newVersePickerInfo=null;let newVersePickerChoosing=false;\n"+
+    ["newVersePickerRouteSnapshot","getNewVersePickerItems","switchTutorialVersePickerView","newVersePickerCardHtml",
+      "tutorialBackPillHtml","bindNewVersePickerHomePill","screenNewVersePicker"].map(extract).join("\n")+
+    "\nthis.setModal=v=>newVersePickerInfo=v;this.setChoosing=v=>newVersePickerChoosing=v;",env);
+  const ids=()=>Array.from(current.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>m[1]);
+  const click=attr=>current.querySelector("["+attr+"]")?.onclick({stopPropagation(){}});
+  env.render();
+  assert.deepEqual(ids(),expected);
+  assert.match(current.innerHTML,/Explore All Verses/);
+  assert.ok(!current.innerHTML.includes("Browse by Topic"));
+  assert.ok(!current.innerHTML.includes("Suggested Verses"));
+  const stale=current.querySelector("[data-picker-explore-all]");
+  env.setModal({});click("data-picker-explore-all");assert.equal(renders,1);
+  env.setModal(null);env.setChoosing(true);click("data-picker-explore-all");assert.equal(renders,1);
+  env.setChoosing(false);click("data-picker-explore-all");
+  assert.deepEqual(ids(),catalog.map(x=>x.id));
+  assert.doesNotMatch(current.innerHTML,/Explore All Verses/);
+  assert.match(current.innerHTML,/Back to starter verses/);
+  assert.equal(scroll.scrollTop,0);assert.equal(focus,1);
+  assert.deepEqual(routes,[]);
+  stale.onclick({stopPropagation(){}});assert.equal(renders,2);
+  click("data-home-pill");assert.deepEqual(ids(),expected);
+  assert.equal(env.State.tutorialPickerLibraryProfileId,null);
+  click("data-picker-explore-all");click("data-home-pill");
+  assert.deepEqual(ids(),expected);assert.deepEqual(routes,[]);
+  // Filter unavailable and learned entries using the original eligible catalog.
+  learned.add(expected[0]);env.VERSE_LIST.splice(env.VERSE_LIST.findIndex(x=>x.id===expected[1]),1);
+  env.render();assert.deepEqual(ids(),expected.slice(2));
+  expected.slice(2).forEach(id=>learned.add(id));
+  env.render();assert.deepEqual(ids(),[]);assert.match(current.innerHTML,/Explore All Verses/);
+  click("data-picker-explore-all");assert.deepEqual(ids(),[other]);
+  // A new profile never inherits the other profile's library flag.
+  profile="other-profile";learned=new Set();env.render();
+  assert.deepEqual(ids(),expected.filter(id=>id!==expected[1]));
+  click("data-home-pill");assert.deepEqual(routes,["tutorial"]);
+  assert.equal(env.State.todoTutorialPage,3);assert.equal(previewStops,1);
+  env.State.screen="picker";tutorial=false;env.render();
+  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.doesNotMatch(current.innerHTML,/Explore All Verses/);
+  tutorial=true;mission={source:"daily_new_pet",awaitingVerse:true};env.render();
+  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Choose Your Mission Verse/);
+  mission=null;search="?changeVerse=1";learned.add(other);env.render();
+  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Change Verse/);
+  assert.match(current.innerHTML,/new-verse-card-learned/);
+  search="";env.window.BibloZooVersePickerMetadata=undefined;env.render();
+  assert.deepEqual(ids(),catalog.filter(x=>!learned.has(x.id)).map(x=>x.id));
+  assert.doesNotMatch(current.innerHTML,/Explore All Verses/);
+}
+verifyStarterPack();
 async function run() {
+  // A non-starter is not selectable from the starter page, but is eligible
+  // from Explore All; stale modal view changes cannot commit a selection.
+  const onboarding=harness("tutorial");
+  const nonStarter={...item,id:"acts_16_31"};
+  onboarding.env.VERSE_LIST.push(nonStarter);
+  onboarding.env.getUnlearnedVerseListItems=()=>onboarding.env.VERSE_LIST;
+  onboarding.env.openNewVersePickerInfo(nonStarter,onboarding.trigger);
+  assert.equal(onboarding.env.session(),null);
+  onboarding.env.State.tutorialPickerLibraryProfileId="one";
+  onboarding.env.openNewVersePickerInfo(nonStarter,onboarding.trigger);
+  assert.ok(onboarding.env.session());
+  onboarding.env.State.tutorialPickerLibraryProfileId=null;
+  await onboarding.env.chooseNewVersePickerInfo(onboarding.env.session());
+  assert.deepEqual(onboarding.calls.filter(Array.isArray),[]);
+  assert.equal(onboarding.env.session(),null);
   for (const mode of ["normal","tutorial","mission","change"]) {
     const h=harness(mode);
     h.open();
