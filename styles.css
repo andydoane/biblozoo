@@ -333,6 +333,10 @@ Learn Instruction Screens
   padding: calc(18px + var(--safeT)) 18px calc(18px + var(--safeB));
 }
 
+.learn-layout-instruction.has-listen-back {
+  padding-top: calc(64px + var(--safeT));
+}
+.learn-instruction-back { min-width: 44px; min-height: 44px; }
 .learn-instruction-card {
   width: min(92vw, 720px);
   margin: 0 auto;
@@ -8796,7 +8800,7 @@ button *,
   border: 4px solid #fff;
   border-radius: 26px;
   padding: clamp(10px, 3vw, 18px);
-  gap: 8px;
+  gap: 12px;
   max-height: calc(100vh - 32px - var(--safeT) - var(--safeB));
   max-height: calc(100dvh - 32px - var(--safeT) - var(--safeB));
   overflow: hidden;
@@ -8821,8 +8825,9 @@ button *,
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  gap: 10px;
+  gap: clamp(14px, 2.5vh, 22px);
 }
+#overlay.vp03-reading .vp03-picker-content { gap: 10px; }
 .vp03-corner {
   position: absolute;
   top: 8px;
@@ -8849,6 +8854,8 @@ button *,
   gap: 10px;
 }
 .vp03-info-main {
+  gap: clamp(14px, 2.5vh, 22px);
+  padding-block: 2px 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -8867,30 +8874,57 @@ button *,
 }
 #overlay.vp03-picker-overlay .dlg-btn {
   flex: 0 0 auto;
-  width: 100%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
+  align-self: center;
   font-size: clamp(18px, 4.8vw, 22px);
   font-weight: 900;
-  border-radius: 16px;
-  padding: 8px 12px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  padding: 8px clamp(18px, 5vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  place-items: center;
+  box-shadow: none;
+}
+.vp03-action-label, .vp03-action-sizer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.vp03-action-sizer {
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 #overlay.vp03-picker-overlay .vp03-listen {
   background: #333333;
   color: #fff;
+  box-shadow: 0 4px 0 rgba(0,0,0,.22);
+}
+.vp03-listen .vp03-action-label {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
 }
-#overlay.vp03-picker-overlay .vp03-listen::before {
+.vp03-action-sizer::before,
+.vp03-listen .vp03-action-label::before {
   content: "";
+  flex: 0 0 auto;
   width: 0;
   height: 0;
   border-top: 8px solid transparent;
   border-bottom: 8px solid transparent;
   border-left: 12px solid currentColor;
 }
-#overlay.vp03-picker-overlay .vp03-listen.is-playing::before {
+#overlay.vp03-picker-overlay .vp03-listen.is-playing .vp03-action-label::before {
   width: 13px;
   height: 13px;
   border: 0;
@@ -8921,7 +8955,8 @@ button *,
   line-height: 1.15;
   font-weight: 700;
 }
-.vp03-summary h4 { color: var(--purple); margin: 0 0 4px; font-size: 1em; font-weight: 900; }
+.vp03-summary h4 { color: var(--purple); margin: 0 0 8px; font-size: 1em; font-weight: 900; text-wrap: balance; }
+.vp03-summary > div { text-wrap: balance; overflow-wrap: anywhere; }
 .vp03-length {
   display: flex;
   align-items: center;
@@ -8970,7 +9005,8 @@ button *,
 #overlay.vp03-picker-overlay button:focus-visible,
 .vp03-reading-area:focus-visible { outline: 3px solid #333; outline-offset: -3px; }
 @media (max-height: 600px) {
-  .vp03-info-main, .vp03-reading-main, .vp03-picker-content { gap: 6px; }
+  .vp03-info-main, .vp03-picker-content { gap: 10px; }
+  .vp03-reading-main, #overlay.vp03-reading .vp03-picker-content { gap: 6px; }
   .vp03-pet.new-verse-card-pet { width: 64px; height: 64px; }
   .vp03-pet.new-verse-card-pet .biblopet-visual { font-size: 64px; }
 }

@@ -37,6 +37,60 @@ assert.match(css, /#overlay\.vp03-picker-overlay \.dialog[\s\S]*?100dvh/);
 assert.match(css, /\.vp03-reading-area\s*\{[\s\S]*?overflow: auto/);
 assert.match(css, /\.vp03-info-main\s*\{[\s\S]*?overflow-y: auto/);
 assert.match(css, /\.new-verse-info-icon\s*\{[\s\S]*?pointer-events: none/);
+// VP03b: shared intrinsic action geometry; no inherited blurred shadow.
+const actionStyle = css.match(/#overlay\.vp03-picker-overlay \.dlg-btn\s*\{([^}]+)\}/)[1];
+assert.match(actionStyle, /width: max-content/);
+assert.match(actionStyle, /max-width: 100%/);
+assert.match(actionStyle, /border-radius: 999px/);
+assert.match(actionStyle, /box-shadow: none/);
+assert.match(css, /\.vp03-action-sizer\s*\{[^}]*visibility: hidden/);
+assert.match(css, /\.vp03-summary > div\s*\{[^}]*text-wrap: balance/);
+assert.match(css, /#overlay\.vp03-picker-overlay \.vp03-listen\s*\{[^}]*box-shadow: 0 4px 0/);
+assert.match(extract("screenLearnInstruction"), /id="btnLearnInstructionBack"/);
+assert.match(extract("screenLearnInstruction"), /backFromFirstLearnInstruction\(\)/);
+assert.match(extract("continueLearnInstruction"), /learnInstructionReturnScreen = null/);
+assert.match(extract("resetLearn"), /learnInstructionReturnScreen = null/);
+function verifyFirstInstructionBack() {
+  const Screen = { LEARN_INSTRUCTION: "instruction", NEW_VERSE_PICKER: "picker",
+    TITLE: "title", LEARN_HUB: "learn hub", LEARN_LEVEL: "learn level", TODO_DEV: "tutorial" };
+  const calls = [];
+  const env = { Screen, State: {}, document: {hidden:false}, appPageTransitionStarted:false,
+    go(dest) { calls.push(dest); env.State.screen = dest; },
+    getDailyNewPetMissionContext: () => env.mission,
+    cancelLearnAudio: () => calls.push("cancel"),
+    returnFromDailyNewPetLearn: () => { calls.push("mission board"); return true; } };
+  vm.createContext(env);
+  vm.runInContext(extract("startLearnInstruction")+"\n"+extract("backFromFirstLearnInstruction"),env);
+  for (const origin of [Screen.NEW_VERSE_PICKER, Screen.LEARN_HUB, Screen.LEARN_LEVEL, Screen.TITLE, Screen.TODO_DEV]) {
+    calls.length = 0;
+    Object.assign(env.State,{screen:origin,isSliding:false});
+    env.startLearnInstruction("listen");
+    assert.equal(env.State.learnInstructionReturnScreen,origin);
+    assert.equal(env.State.learnInstructionReady,false);
+    assert.equal(env.backFromFirstLearnInstruction(),true); // available during prompt
+    assert.deepEqual(calls,[Screen.LEARN_INSTRUCTION,origin]);
+    assert.equal(env.backFromFirstLearnInstruction(),false);
+    assert.equal(env.State.learnInstructionReturnScreen,null);
+  }
+  env.State.screen = Screen.NEW_VERSE_PICKER;
+  env.startLearnInstruction("listen");
+  env.State.isSliding = true;
+  assert.equal(env.backFromFirstLearnInstruction(),false);
+  env.State.isSliding = false;
+  env.document.hidden = true;
+  assert.equal(env.backFromFirstLearnInstruction(),false);
+  env.document.hidden = false;
+  env.mission = {source:"daily_new_pet"};
+  calls.length = 0;
+  assert.equal(env.backFromFirstLearnInstruction(),true);
+  assert.deepEqual(calls,["cancel","mission board"]);
+  env.mission = null;
+  env.State.screen = Screen.LEARN_HUB;
+  env.startLearnInstruction("meaning");
+  assert.equal(env.State.learnInstructionReturnScreen,null);
+  assert.equal(env.backFromFirstLearnInstruction(),false);
+}
+verifyFirstInstructionBack();
 const item = {id:"genesis_1_1",ref:"Genesis 1:1",verseText:"In the beginning God created the heavens and the earth.",
   summary:"God created everything.",translation:"BSB"};
 const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -95,6 +149,8 @@ async function run() {
     assert.match(h.content.innerHTML,/10 words/);
     assert.match(h.content.innerHTML,/#a7cb6f/);
     assert.match(h.content.innerHTML,/Choose This Verse/);
+    assert.match(h.content.innerHTML,/What’s this verse about\?/);
+    assert.equal((h.content.innerHTML.match(/class="vp03-action-sizer" aria-hidden="true"/g)||[]).length,3);
     assert.deepEqual(h.calls,[]);
     h.click("[data-new-verse-preview-id]");
     h.click("[data-picker-read]");
@@ -102,6 +158,7 @@ async function run() {
     assert.match(h.content.innerHTML,/In the beginning God created the heavens and the earth\./);
     assert.doesNotMatch(h.content.innerHTML,/data-picker-choose/);
     assert.match(h.content.innerHTML,/BSB/);
+    assert.equal((h.content.innerHTML.match(/class="vp03-action-sizer" aria-hidden="true"/g)||[]).length,1);
     assert.equal(h.textNode.style.fontSize,"30px");
     assert.ok(!h.calls.includes("stop"),"view change must not stop narration");
     h.click("[data-picker-back]");

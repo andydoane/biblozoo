@@ -2244,6 +2244,10 @@ function preloadAndymojiImages(
 }
 
 function startLearnInstruction(key) {
+  // The first instruction can return to the actual launch screen, not a
+  // guessed global Home route. Later instruction stages have no such Back.
+  State.learnInstructionReturnScreen = key === "listen" &&
+    State.screen !== Screen.LEARN_INSTRUCTION ? State.screen : null;
   State.learnInstructionKey = key;
   State.learnInstructionReady = false;
   State.learnInstructionAudioStarted = false;
@@ -2252,6 +2256,25 @@ function startLearnInstruction(key) {
 
   State.forceSlideForward = true;
   go(Screen.LEARN_INSTRUCTION);
+}
+
+function backFromFirstLearnInstruction() {
+  const origin = State.learnInstructionReturnScreen;
+  if (State.screen !== Screen.LEARN_INSTRUCTION || State.learnInstructionKey !== "listen" ||
+      !origin || State.isSliding || document.hidden || appPageTransitionStarted) return false;
+
+  State.learnInstructionReturnScreen = null;
+  State.learnInstructionReady = false;
+  State.learnInstructionAudioStarted = false;
+  State.forceSlideForward = false;
+  // Daily selection is already persisted to the mission. Use its existing
+  // exit/resume path; do not reopen the now-ineligible unselected mission picker.
+  if (getDailyNewPetMissionContext()?.source === "daily_new_pet") {
+    cancelLearnAudio();
+    return returnFromDailyNewPetLearn();
+  }
+  go(origin); // existing go() cancels native/Web instruction audio and stale callbacks
+  return true;
 }
 
 async function playLearnInstructionAudio() {
@@ -2344,6 +2367,7 @@ function returnFromTutorialFinalTest() {
 
 async function continueLearnInstruction() {
   const key = State.learnInstructionKey;
+  State.learnInstructionReturnScreen = null;
   if (key === "listen" && isNativeLearnListenMode() && !muted) {
     // Native activation synchronously inside the existing Continue gesture;
     // narration begins only when the Listen slide has settled.
@@ -10479,6 +10503,7 @@ const State = {
   instructionPlaying: false,
   instructionKey: "",
   learnInstructionKey: "",
+  learnInstructionReturnScreen: null,
   learnInstructionReady: false,
   learnInstructionAudioStarted: false,
   listenInstructionDone: false,
@@ -11523,6 +11548,7 @@ function resetLearn(goTitle = false) {
   State.instructionPlaying = false;
   State.instructionKey = "";
   State.learnInstructionKey = "";
+  State.learnInstructionReturnScreen = null;
   State.learnInstructionReady = false;
   State.learnInstructionAudioStarted = false;
   State.listenInstructionDone = false;
@@ -21555,9 +21581,12 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
   const item = session.item;
   const reading = session.view === "read";
   overlay.classList.toggle("vp03-reading", reading);
+  // All actions reserve the same intrinsic width, including while playing.
+  // The sizer is invisible and excluded from accessibility and focus.
+  const actionSizer = '<span class="vp03-action-sizer" aria-hidden="true">Listen to the Verse</span>';
   const listen = '<button type="button" class="dlg-btn vp03-listen no-zoom" data-new-verse-preview-id="' +
     escapeHtml(item.id) + '" data-verse-preview-ref="' + escapeHtml(item.ref) +
-    '" aria-pressed="false"><span data-picker-audio-label>Listen to the Verse</span></button>' +
+    '" aria-pressed="false"><span class="vp03-action-label" data-picker-audio-label>Listen to the Verse</span>' + actionSizer + '</button>' +
     '<div class="vp03-audio-status" role="status" data-picker-audio-status>' +
     escapeHtml(session.notice) + '</div>';
   const backOrClose = reading
@@ -21570,11 +21599,11 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
       '<div class="vp03-translation">' + escapeHtml(item.translation) + '</div></div>'
     : '<div class="vp03-info-main"><div class="vp03-pet new-verse-card-pet" aria-hidden="true">' +
       bibloPetVisualHtml(item.id, getBibloPetEmojiForVerseId(item.id)) + '</div>' +
-      listen + '<div class="vp03-summary"><h4>What’s this about?</h4><div>' +
+      listen + '<div class="vp03-summary"><h4>What’s this verse about?</h4><div>' +
       escapeHtml(item.summary || "Read or listen to learn about this verse.") + '</div></div>' +
       newVersePickerLengthHtml(item) +
-      '<button type="button" class="dlg-btn secondary vp03-read no-zoom" data-picker-read>Read Full Verse</button></div>' +
-      '<button type="button" class="dlg-btn vp03-choose no-zoom" data-picker-choose>Choose This Verse</button>');
+      '<button type="button" class="dlg-btn secondary vp03-read no-zoom" data-picker-read><span class="vp03-action-label">Read Full Verse</span>' + actionSizer + '</button></div>' +
+      '<button type="button" class="dlg-btn vp03-choose no-zoom" data-picker-choose><span class="vp03-action-label">Choose This Verse</span>' + actionSizer + '</button>');
   const bind = (selector, action) => {
     const button = session.content.querySelector(selector);
     if (button) button.onclick = event => {
@@ -24036,6 +24065,8 @@ function screenLearnInstruction(idx) {
   const button = cfg?.button || "Continue";
   const instructionButtonEnabled = State.learnInstructionReady;
   const isGamesInstruction = State.learnInstructionKey === "games";
+  const showListenBack = State.learnInstructionKey === "listen" &&
+    !!State.learnInstructionReturnScreen;
   const actionsClassName =
     `learn-instruction-actions${isGamesInstruction ? " is-split" : ""}`;
 
@@ -24059,7 +24090,9 @@ function screenLearnInstruction(idx) {
   inner.style.height = "100%";
 
   inner.innerHTML = `
-    <div class="learn-layout learn-layout-instruction">
+    <div class="learn-layout learn-layout-instruction${showListenBack ? " has-listen-back" : ""}">
+      ${showListenBack ? `<button class="screen-home-pill no-zoom learn-instruction-back"
+        id="btnLearnInstructionBack" type="button" aria-label="Back">${SVG_BACK}</button>` : ""}
 
       <div class="learn-instruction-card">
         <img
@@ -24091,6 +24124,12 @@ function screenLearnInstruction(idx) {
       </div>
     </div>
   `;
+
+  const backBtn = inner.querySelector("#btnLearnInstructionBack");
+  if (backBtn) backBtn.onclick = event => {
+    event.stopPropagation();
+    backFromFirstLearnInstruction();
+  };
 
   const homeBtn = inner.querySelector("#btnLearnInstructionHome");
   if (homeBtn) {
