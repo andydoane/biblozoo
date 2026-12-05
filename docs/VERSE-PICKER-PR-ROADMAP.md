@@ -1,5 +1,11 @@
 # BibloZoo — Verse picker discovery and onboarding PR roadmap
 
+## CURRENT — VP06c compact length pill (December 5, 2026 US Eastern)
+
+VP06b [#296](https://github.com/andydoane/biblozoo/pull/296) merged at `a724daa2420bf513e86b52b826c499b4e4b94b1d`; exact [post-merge CI #47577434848](https://github.com/andydoane/biblozoo/actions/runs/47577434848) SUCCESS; no open ios-prep PR at inspection. Owner reports VP06b doing what they want, with one adjustment: length pill should fit its contents rather than span two tiles. Scoped owner acceptance only, not a new comprehensive device/audio/art report.
+
+VP06c changes only length-pill sizing: centered max-content width, capped at 100% of the list, 14–24 CSS px responsive horizontal padding, existing vertical padding/colors/dots/label spacing and wrapping retained. Topic result heading remains full-width charcoal with white text; Reading, all markup, navigation, eligibility, audio and persisted state unchanged. Refresh PWA cache version. Existing CI-wired VP03 regression updates the CSS contract and retains all other checks. Owner check: length pill hugs the three labels and dots with comfortable padding and stays centered on phone/iPad; large text wraps within available width; topic heading and Reading remain as accepted. Exact-head CI and owner visual acceptance pending. No main, build number, distribution, privacy/permissions, native policy, rewards or public-release HOLD changes.
+
 ## CURRENT — VP06b owner-requested picker polish (December 5, 2026 US Eastern)
 
 VP06 [#295](https://github.com/andydoane/biblozoo/pull/295) merged at `ab1858049d26becbcc28de955b9bc34bbdec7edc`; exact [post-merge CI #47574586451](https://github.com/andydoane/biblozoo/actions/runs/47574586451) SUCCESS; no open ios-prep PR at inspection. Owner is testing VP06 and explicitly requests three visual changes; no blanket VP06 hardware or final-art acceptance reported.
