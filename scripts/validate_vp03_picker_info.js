@@ -19,6 +19,8 @@ function extract(name) {
 }
 const names = ["newVersePickerCardHtml", "newVersePickerRouteSnapshot", "getNewVersePickerItems",
   "switchTutorialVersePickerView",
+  "shuffledSuggestedVerseIds","drawSuggestedVerseBatch","getSuggestedVerseSession",
+  "switchSuggestedVersePickerView","showFourMoreSuggestedVerses",
   "newVersePickerInfoIsCurrent", "releaseNewVersePickerInfo", "fitNewVerseReadingText",
   "scheduleNewVerseReadingFit", "newVersePickerLengthHtml", "renderNewVersePickerInfo",
   "openNewVersePickerInfo", "chooseNewVersePickerInfo"];
@@ -200,12 +202,14 @@ function verifyStarterPack() {
     stopNewVersePickerPreviewAudio(){previewStops++;},primeZooTodoTutorialNativeAudioFromGesture(){},
     audioEl:{pause(){},currentTime:0},go(dest){routes.push(dest);env.State.screen=dest;},
     returnFromDailyNewPetLearn(){routes.push("mission board");},
-    app:{querySelector(sel){return sel.endsWith(".practice-scroll-wrap")?scroll:current?.querySelector("[data-home-pill]");}},
+    app:{querySelector(sel){return sel.endsWith(".practice-scroll-wrap")?scroll:current?.querySelector(sel.endsWith("[data-picker-show-more]")?"[data-picker-show-more]":"[data-home-pill]");}},
     render(){if(current)current.isConnected=false;renders++;current=env.screenNewVersePicker(0);}
   };
   vm.createContext(env);
   vm.runInContext("var newVersePickerInfo=null;let newVersePickerChoosing=false;\n"+
     ["newVersePickerRouteSnapshot","getNewVersePickerItems","switchTutorialVersePickerView","newVersePickerCardHtml",
+      "shuffledSuggestedVerseIds","drawSuggestedVerseBatch","getSuggestedVerseSession",
+  "switchSuggestedVersePickerView","showFourMoreSuggestedVerses",
       "tutorialBackPillHtml","bindNewVersePickerHomePill","screenNewVersePicker"].map(extract).join("\n")+
     "\nthis.setModal=v=>newVersePickerInfo=v;this.setChoosing=v=>newVersePickerChoosing=v;",env);
   const ids=()=>Array.from(current.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>m[1]);
@@ -241,9 +245,37 @@ function verifyStarterPack() {
   click("data-home-pill");assert.deepEqual(routes,["tutorial"]);
   assert.equal(env.State.todoTutorialPage,3);assert.equal(previewStops,1);
   env.State.screen="picker";tutorial=false;env.render();
-  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.doesNotMatch(current.innerHTML,/Explore All Verses/);
-  tutorial=true;mission={source:"daily_new_pet",awaitingVerse:true};env.render();
-  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Choose Your Mission Verse/);
+  assert.equal(ids().length,4);assert.match(current.innerHTML,/Suggested Verses/);
+  assert.match(current.innerHTML,/Explore All Verses/);
+  assert.match(current.innerHTML,/Show Four More/);
+  const first=ids(), oldRefresh=current.querySelector("[data-picker-show-more]");
+  env.render();assert.deepEqual(ids(),first);
+  env.setModal({});click("data-picker-show-more");assert.deepEqual(ids(),first);
+  env.setModal(null);env.setChoosing(true);click("data-picker-show-more");assert.deepEqual(ids(),first);
+  env.setChoosing(false);click("data-picker-show-more");
+  assert.equal(ids().length,4);
+  assert.equal(new Set([...first,...ids().slice(0,catalog.length-4)]).size,catalog.length);
+  const second=ids();oldRefresh.onclick({stopPropagation(){}});assert.deepEqual(ids(),second);
+  const oldSession=env.State.suggestedPickerSession;
+  click("data-picker-explore-all");assert.deepEqual(ids(),catalog.map(x=>x.id));
+  assert.equal(env.State.suggestedPickerSession,null);assert.match(current.innerHTML,/Back to suggested verses/);
+  click("data-home-pill");assert.equal(ids().length,4);
+  assert.ok(env.State.suggestedPickerSession!==oldSession);
+  const profileSession=env.State.suggestedPickerSession;profile="third";env.render();
+  assert.ok(env.State.suggestedPickerSession!==profileSession);
+  const eligibleSession=env.State.suggestedPickerSession;learned.add(other);env.render();
+  assert.ok(env.State.suggestedPickerSession!==eligibleSession);
+  assert.ok(!ids().includes(other));assert.match(current.innerHTML,/Show Four More/);
+  expected.slice(2).forEach(id=>learned.add(id));env.render();
+  assert.equal(ids().length,1);assert.doesNotMatch(current.innerHTML,/Show Four More/);
+  learned.add(expected[0]);env.render();assert.equal(ids().length,0);
+  assert.match(current.innerHTML,/All Verses Learned/);assert.doesNotMatch(current.innerHTML,/Show Four More/);
+  learned=new Set();tutorial=true;mission={source:"daily_new_pet",awaitingVerse:true};env.render();
+  assert.equal(ids().length,4);assert.match(current.innerHTML,/Choose Your Mission Verse/);
+  click("data-picker-explore-all");assert.deepEqual(ids(),catalog.map(x=>x.id));
+  click("data-home-pill");assert.equal(ids().length,4);
+  click("data-home-pill");assert.deepEqual(routes,["tutorial","mission board"]);
+  env.State.screen="picker";
   mission=null;search="?changeVerse=1";learned.add(other);env.render();
   assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Change Verse/);
   assert.match(current.innerHTML,/new-verse-card-learned/);
@@ -252,6 +284,38 @@ function verifyStarterPack() {
   assert.doesNotMatch(current.innerHTML,/Explore All Verses/);
 }
 verifyStarterPack();
+function verifySuggestionBags() {
+  const env={State:{}};
+  vm.createContext(env);
+  vm.runInContext(["shuffledSuggestedVerseIds","drawSuggestedVerseBatch","getSuggestedVerseSession"].map(extract).join("\n"),env);
+  for (const n of [0,1,2,3,4,5,7,123]) {
+    const ids=Array.from({length:n},(_,i)=>"verse"+i);
+    const eligible=ids.map(id=>({id}));
+    let seed=1234;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const route={discoveryKey:"profile-one"};
+    env.State.suggestedPickerSession=null;
+    const session=env.getSuggestedVerseSession(route,eligible,random);
+    assert.equal(session.batch.length,Math.min(n,4));
+    assert.equal(env.getSuggestedVerseSession(route,eligible,random),session);
+    if (!n) continue;
+    const stream=Array.from(session.batch);
+    while(stream.length<n*8+4) {
+      const group=Array.from(env.drawSuggestedVerseBatch(session,random));
+      assert.equal(group.length,Math.min(n,4));
+      assert.equal(new Set(group).size,group.length);
+      stream.push(...group);
+    }
+    for(let start=0;start+n<=stream.length;start+=n) {
+      assert.deepEqual(stream.slice(start,start+n).sort(),ids.slice().sort(),"cycle covers every ID once: "+n);
+    }
+    const next=env.getSuggestedVerseSession({discoveryKey:"profile-two"},eligible,random);
+    assert.ok(next!==session);
+    const changed=env.getSuggestedVerseSession({discoveryKey:"profile-two"},eligible.slice(1),random);
+    assert.ok(changed!==next);
+  }
+}
+verifySuggestionBags();
 async function run() {
   // A non-starter is not selectable from the starter page, but is eligible
   // from Explore All; stale modal view changes cannot commit a selection.
@@ -282,6 +346,8 @@ async function run() {
     assert.match(h.content.innerHTML,/10 words/);
     assert.match(h.content.innerHTML,/#a7cb6f/);
     assert.match(h.content.innerHTML,/Choose This Verse/);
+    assert.match(h.content.innerHTML,/View Full Verse/);
+    assert.doesNotMatch(h.content.innerHTML,/Read Full Verse/);
     assert.match(h.content.innerHTML,/class="vp03-corner vp03-back no-zoom"[^>]*aria-label="Back to verse picker">◀/);
     assert.doesNotMatch(h.content.innerHTML,/data-picker-close|vp03-close/);
     assert.match(h.content.innerHTML,/What’s this verse about\?/);

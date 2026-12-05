@@ -954,6 +954,10 @@ function bindNewVersePickerHomePill(rootEl, route) {
   btn.onclick = (e) => {
     e.stopPropagation();
     if (typeof newVersePickerChoosing !== "undefined" && newVersePickerChoosing) return;
+    if (route?.discoveryLibrary) {
+      switchSuggestedVersePickerView(false, rootEl, route);
+      return;
+    }
     if (route?.onboardingPicker && !route.starterPicker &&
         State.tutorialPickerLibraryProfileId === route.profileId) {
       switchTutorialVersePickerView(false, rootEl, route);
@@ -10511,6 +10515,8 @@ const State = {
   learnInstructionReturnScreen: null,
   // In-memory only; a fresh picker entry starts at the onboarding pack.
   tutorialPickerLibraryProfileId: null,
+  suggestedPickerLibraryKey: null,
+  suggestedPickerSession: null,
   learnInstructionReady: false,
   learnInstructionAudioStarted: false,
   listenInstructionDone: false,
@@ -11663,7 +11669,9 @@ function go(nextScreen) {
   if (nextScreen === Screen.NEW_VERSE_PICKER &&
       !(from === Screen.LEARN_INSTRUCTION && State.learnInstructionKey === "listen")) {
     State.tutorialPickerLibraryProfileId = null;
+    State.suggestedPickerLibraryKey = null;
   }
+  if (nextScreen === Screen.NEW_VERSE_PICKER) State.suggestedPickerSession = null;
   // Leaving the parent-area screen family expires its in-memory approval.
   parentAreaGate?.onScreenChange?.(nextScreen);
 
@@ -11730,6 +11738,8 @@ function go(nextScreen) {
   // Update to the new logical screen, but don't jump visually yet
   State.screen = nextScreen;
   render();
+  // Render the outgoing slide with its existing batch, then release the bag.
+  if (from === Screen.NEW_VERSE_PICKER) State.suggestedPickerSession = null;
 
   if (nextScreen === Screen.VERSE_DETAIL) {
     setTimeout(() => {
@@ -11826,6 +11836,11 @@ function go(nextScreen) {
 function setScreen(screen) {
   if (screen === Screen.NEW_VERSE_PICKER && State.screen !== screen) {
     State.tutorialPickerLibraryProfileId = null;
+    State.suggestedPickerLibraryKey = null;
+    State.suggestedPickerSession = null;
+  }
+  if (State.screen === Screen.NEW_VERSE_PICKER && screen !== Screen.NEW_VERSE_PICKER) {
+    State.suggestedPickerSession = null;
   }
   if (State.screen !== screen)
     parentAreaGate?.onScreenChange?.(screen);
@@ -21523,19 +21538,66 @@ function newVersePickerRouteSnapshot() {
   const starterPicker = onboardingPicker &&
     Array.isArray(window.BibloZooVersePickerMetadata?.STARTER_VERSE_IDS) &&
     State.tutorialPickerLibraryProfileId !== profileId;
+  const missionKey = missionPicker ? JSON.stringify([
+    mission.profileId, mission.planId, mission.planDay, mission.taskId, mission.previewScope
+  ]) : "";
+  const discoveryKey = !changeVerseMode && !onboardingPicker
+    ? JSON.stringify([profileId, missionKey]) : null;
+  const discoveryLibrary = discoveryKey !== null &&
+    State.suggestedPickerLibraryKey === discoveryKey;
+  const suggestedPicker = discoveryKey !== null && !discoveryLibrary;
   return {
     changeVerseMode, missionPicker, profileId, tutorial, onboardingPicker, starterPicker,
-    missionKey: missionPicker ? JSON.stringify([
-      mission.profileId, mission.planId, mission.planDay, mission.taskId, mission.previewScope
-    ]) : ""
+    missionKey, discoveryKey, discoveryLibrary, suggestedPicker
   };
 }
 
 // The catalog is already filtered by loadVerseList's explicit published flag.
+// VP05: Fisher-Yates bag, consumed without replacement; no persisted state.
+function shuffledSuggestedVerseIds(ids, random = Math.random) {
+  const bag = ids.slice();
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  return bag;
+}
+
+function drawSuggestedVerseBatch(session, random = Math.random) {
+  const batch = [];
+  const count = Math.min(4, session.ids.length);
+  while (batch.length < count) {
+    if (!session.bag.length) session.bag = shuffledSuggestedVerseIds(session.ids, random);
+    // At rollover, defer IDs already in this group, rather than dropping them.
+    const index = session.bag.findIndex(id => !batch.includes(id));
+    if (index < 0) break; // defensive; unique pool guarantees a candidate
+    batch.push(session.bag.splice(index, 1)[0]);
+  }
+  session.batch = batch;
+  return batch;
+}
+
+function getSuggestedVerseSession(route, eligible, random = Math.random) {
+  const ids = [...new Set(eligible.map(item => item.id).filter(Boolean))];
+  const poolKey = JSON.stringify(ids);
+  let session = State.suggestedPickerSession;
+  if (!session || session.routeKey !== route.discoveryKey || session.poolKey !== poolKey) {
+    session = {routeKey:route.discoveryKey, poolKey, ids, bag:[], batch:[]};
+    drawSuggestedVerseBatch(session, random);
+    State.suggestedPickerSession = session;
+  }
+  return session;
+}
+
 function getNewVersePickerItems(route) {
   const eligible = route.changeVerseMode
     ? (Array.isArray(VERSE_LIST) ? VERSE_LIST : [])
     : getUnlearnedVerseListItems();
+  if (route.suggestedPicker) {
+    const session = getSuggestedVerseSession(route, eligible);
+    const byId = new Map(eligible.map(item => [item.id, item]));
+    return session.batch.map(id => byId.get(id)).filter(Boolean);
+  }
   if (!route.starterPicker) return eligible;
   const byId = new Map(eligible.map(item => [item.id, item]));
   return [...new Set(window.BibloZooVersePickerMetadata.STARTER_VERSE_IDS)]
@@ -21558,12 +21620,42 @@ function switchTutorialVersePickerView(showLibrary, rootEl, route) {
   return true;
 }
 
+function switchSuggestedVersePickerView(showLibrary, rootEl, route) {
+  if (!rootEl?.isConnected || route?.discoveryKey == null ||
+      State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
+      newVersePickerInfo || newVersePickerChoosing ||
+      JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(route) ||
+      showLibrary !== route.suggestedPicker) return false;
+  State.suggestedPickerLibraryKey = showLibrary ? route.discoveryKey : null;
+  State.suggestedPickerSession = null; // departure resets the bag
+  render();
+  const scroll = app.querySelector(".new-verse-picker-screen .practice-scroll-wrap");
+  if (scroll) scroll.scrollTop = 0;
+  app.querySelector(".new-verse-picker-screen [data-home-pill]")?.focus({preventScroll:true});
+  return true;
+}
+
+function showFourMoreSuggestedVerses(rootEl, route) {
+  if (!rootEl?.isConnected || !route?.suggestedPicker ||
+      State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
+      newVersePickerInfo || newVersePickerChoosing ||
+      JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(route)) return false;
+  const session = getSuggestedVerseSession(route, getUnlearnedVerseListItems());
+  if (session.ids.length <= 4) return false;
+  drawSuggestedVerseBatch(session);
+  render();
+  // Keep keyboard/VoiceOver focus on the replacement refresh control.
+  app.querySelector(".new-verse-picker-screen [data-picker-show-more]")?.focus({preventScroll:true});
+  return true;
+}
+
 function newVersePickerInfoIsCurrent(session) {
   if (!session || newVersePickerInfo !== session ||
       State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
       !session.trigger?.isConnected ||
       JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(session.route)) return false;
   const eligible = getNewVersePickerItems(session.route);
+  if (session.route.suggestedPicker && session.suggestionSession !== State.suggestedPickerSession) return false;
   return Array.isArray(eligible) && eligible.some(item => item.id === session.item.id);
 }
 
@@ -21664,7 +21756,7 @@ function renderNewVersePickerInfo(session, focusTarget = "back") {
       listen + '<div class="vp03-summary"><h4>What’s this verse about?</h4><div>' +
       escapeHtml(item.summary || "Read or listen to learn about this verse.") + '</div></div>' +
       newVersePickerLengthHtml(item) +
-      '<button type="button" class="dlg-btn secondary vp03-read no-zoom" data-picker-read><span class="vp03-action-label">Read Full Verse</span>' + actionSizer + '</button></div>' +
+      '<button type="button" class="dlg-btn secondary vp03-read no-zoom" data-picker-read><span class="vp03-action-label">View Full Verse</span>' + actionSizer + '</button></div>' +
       '<button type="button" class="dlg-btn vp03-choose no-zoom" data-picker-choose><span class="vp03-action-label">Choose This Verse</span>' + actionSizer + '</button>');
   const bind = (selector, action) => {
     const button = session.content.querySelector(selector);
@@ -21710,6 +21802,7 @@ function openNewVersePickerInfo(item, trigger) {
   const dialog = overlay.querySelector(".dialog");
   dialog.appendChild(content);
   const session = { item, trigger, route, content, dialog, infoHeight: 0, view: "info", notice: "", committing: false,
+    suggestionSession: route.suggestedPicker ? State.suggestedPickerSession : null,
     appWasInert: app.inert, navWasInert: navBar.inert };
   newVersePickerInfo = session;
   overlay.classList.add("vp03-picker-overlay");
@@ -22149,8 +22242,10 @@ function screenNewVersePicker(idx) {
   wrap.className = "title-screen practice-screen new-verse-picker-screen";
 
   const route = newVersePickerRouteSnapshot();
-  const { changeVerseMode, missionPicker, onboardingPicker, starterPicker } = route;
+  const { changeVerseMode, missionPicker, onboardingPicker, starterPicker,
+    suggestedPicker, discoveryLibrary } = route;
   const verseItems = getNewVersePickerItems(route);
+  const canShowMore = suggestedPicker && (State.suggestedPickerSession?.ids.length || 0) > 4;
   const exploringLibrary = onboardingPicker && !starterPicker &&
     State.tutorialPickerLibraryProfileId === route.profileId;
 
@@ -22158,9 +22253,11 @@ function screenNewVersePicker(idx) {
     ? `
       <div class="practice-pick-heading">
         ${
-          changeVerseMode
-            ? "Choose a Verse"
-            : missionPicker
+          suggestedPicker
+            ? "Suggested Verses"
+            : changeVerseMode
+              ? "Choose a Verse"
+              : missionPicker
               ? "Choose an Unlearned Verse"
               : "Choose a New Verse"
         }
@@ -22187,7 +22284,7 @@ function screenNewVersePicker(idx) {
       <div class="practice-title-row">
         ${onboardingPicker
           ? tutorialBackPillHtml(exploringLibrary ? "Back to starter verses" : "Back to Learn a New Verse", true)
-          : homePillHtml()}
+          : discoveryLibrary ? tutorialBackPillHtml("Back to suggested verses", true) : homePillHtml()}
         <h2 id="newVersePickerTitle">
           ${
             changeVerseMode
@@ -22203,7 +22300,11 @@ function screenNewVersePicker(idx) {
       <div class="practice-scroll-wrap">
         <div class="practice-card-list">
           ${cardsHtml}
-          ${starterPicker ? '<button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-explore-all>Explore All Verses</button>' : ""}
+          ${starterPicker || (suggestedPicker && verseItems.length) ? `
+            <div class="vp05-picker-actions">
+              ${canShowMore ? '<button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-show-more>Show Four More</button>' : ""}
+              <button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-explore-all>Explore All Verses</button>
+            </div>` : ""}
         </div>
       </div>
     </div>
@@ -22215,7 +22316,13 @@ function screenNewVersePicker(idx) {
   const explore = wrap.querySelector("[data-picker-explore-all]");
   if (explore) explore.onclick = event => {
     event.stopPropagation();
-    switchTutorialVersePickerView(true, wrap, route);
+    if (starterPicker) switchTutorialVersePickerView(true, wrap, route);
+    else switchSuggestedVersePickerView(true, wrap, route);
+  };
+  const more = wrap.querySelector("[data-picker-show-more]");
+  if (more) more.onclick = event => {
+    event.stopPropagation();
+    showFourMoreSuggestedVerses(wrap, route);
   };
   schedulePickerReferenceFitting(wrap);
   wrap.querySelectorAll("[data-new-verse-id]").forEach((btn) => {
