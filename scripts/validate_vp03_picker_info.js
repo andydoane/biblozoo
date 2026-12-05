@@ -17,7 +17,8 @@ function extract(name) {
   assert.ok(end > start, name);
   return src.slice(start, end + 2);
 }
-const names = ["newVersePickerCardHtml", "newVersePickerRouteSnapshot",
+const names = ["newVersePickerCardHtml", "newVersePickerRouteSnapshot", "getNewVersePickerItems",
+  "switchTutorialVersePickerView",
   "newVersePickerInfoIsCurrent", "releaseNewVersePickerInfo", "fitNewVerseReadingText",
   "scheduleNewVerseReadingFit", "newVersePickerLengthHtml", "renderNewVersePickerInfo",
   "openNewVersePickerInfo", "chooseNewVersePickerInfo"];
@@ -29,6 +30,13 @@ assert.doesNotMatch(card, /data-new-verse-preview-id/);
 const screen = extract("screenNewVersePicker");
 assert.match(screen, /openNewVersePickerInfo\(item, btn\)/);
 assert.doesNotMatch(screen, /startLearningNewVerse\(|selectVerseAndReturnHome\(|selectDailyNewPetMissionVerse\(/);
+assert.match(screen,/Explore All Verses/);
+assert.match(screen,/switchTutorialVersePickerView\(true, wrap, route\)/);
+assert.match(extract("bindNewVersePickerHomePill"),/switchTutorialVersePickerView\(false, rootEl, route\)/);
+assert.match(extract("go"),/nextScreen === Screen.NEW_VERSE_PICKER[\s\S]*?tutorialPickerLibraryProfileId = null/);
+assert.match(extract("setScreen"),/screen === Screen.NEW_VERSE_PICKER[\s\S]*?tutorialPickerLibraryProfileId = null/);
+assert.match(extract("startLearningNewVerse"),/markTutorialVerseSelected\(verseId\)/);
+assert.match(src,/if \(selectedVerseId\) \{\s*await startLearningNewVerse\(selectedVerseId\)/);
 assert.match(extract("closeDialog"), /releaseNewVersePickerInfo\(\)/);
 assert.match(extract("go"), /newVersePickerInfo\) closeDialog\(\)/);
 assert.match(extract("render"), /newVersePickerInfo\) closeDialog\(\)/);
@@ -171,12 +179,15 @@ async function run() {
     assert.match(h.content.innerHTML,/10 words/);
     assert.match(h.content.innerHTML,/#a7cb6f/);
     assert.match(h.content.innerHTML,/Choose This Verse/);
+    assert.match(h.content.innerHTML,/class="vp03-corner vp03-back no-zoom"[^>]*aria-label="Back to verse picker">◀/);
+    assert.doesNotMatch(h.content.innerHTML,/data-picker-close|vp03-close/);
     assert.match(h.content.innerHTML,/What’s this verse about\?/);
     assert.equal((h.content.innerHTML.match(/class="vp03-action-sizer" aria-hidden="true"/g)||[]).length,3);
     assert.deepEqual(h.calls,[]);
     h.click("[data-new-verse-preview-id]");
     h.click("[data-picker-read]");
     assert.equal(h.env.session().view,"read");
+    assert.match(h.content.innerHTML,/class="vp03-corner vp03-back no-zoom"[^>]*aria-label="Back to verse info">◀/);
     assert.match(h.content.innerHTML,/In the beginning God created the heavens and the earth\./);
     assert.doesNotMatch(h.content.innerHTML,/data-picker-choose/);
     assert.match(h.content.innerHTML,/BSB/);
@@ -205,7 +216,7 @@ async function run() {
     assert.deepEqual(h.calls.filter(Array.isArray),[]);
     assert.equal(h.env.session(),null);
   }
-  const dismissed=harness("normal");dismissed.open();dismissed.click("[data-picker-close]");
+  const dismissed=harness("normal");dismissed.open();dismissed.click("[data-picker-back]");
   assert.deepEqual(dismissed.calls,["stop","focus tile"]);
   assert.equal(dismissed.env.session(),null);
   const stale=harness("mission");stale.open();stale.setMission(null);
