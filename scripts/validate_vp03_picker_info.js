@@ -37,6 +37,13 @@ assert.match(css, /#overlay\.vp03-picker-overlay \.dialog[\s\S]*?100dvh/);
 assert.match(css, /\.vp03-reading-area\s*\{[\s\S]*?overflow: auto/);
 assert.match(css, /\.vp03-info-main\s*\{[\s\S]*?overflow-y: auto/);
 assert.match(css, /\.new-verse-info-icon\s*\{[\s\S]*?pointer-events: none/);
+// VP03c: marker and bottom action spacing use established shared contracts.
+assert.match(css, /\.new-verse-info-icon\s*\{[^}]*width: 22\.5px;[^}]*height: 22\.5px;/);
+assert.doesNotMatch(card, /aria-hidden="true">i<\/span>/);
+assert.match(css, /\.vp03-picker-content\s*\{[^}]*gap: 14px;/);
+assert.match(css, /\.vp03-info-main\s*\{[^}]*padding-block: 2px 0;/);
+assert.match(css, /#overlay\.vp03-reading \.dialog\s*\{[^}]*height: var\(--vp03-reading-height, auto\)/);
+assert.doesNotMatch(css, /#overlay\.vp03-reading \.dialog\s*\{[^}]*90dvh/);
 // VP03b: shared intrinsic action geometry; no inherited blurred shadow.
 const actionStyle = css.match(/#overlay\.vp03-picker-overlay \.dlg-btn\s*\{([^}]+)\}/)[1];
 assert.match(actionStyle, /width: max-content/);
@@ -96,12 +103,21 @@ const item = {id:"genesis_1_1",ref:"Genesis 1:1",verseText:"In the beginning God
 const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function harness(mode) {
   const calls = [], classes = new Set(), nodes = new Map();
+  let requestedHeight = null, maxHeight = 600;
+  const infoHeight = 400;
+  const dialog = {
+    appendChild(){},
+    style:{setProperty(name,value){assert.equal(name,"--vp03-reading-height");requestedHeight=parseFloat(value);},
+      removeProperty(name){assert.equal(name,"--vp03-reading-height");requestedHeight=null;}},
+    get offsetHeight(){return Math.min(maxHeight, requestedHeight ?? infoHeight);}
+  };
+  const area = {clientWidth:250,get clientHeight(){return Math.max(80,dialog.offsetHeight-280);}};
   const trigger = {isConnected:true, focus(){calls.push("focus tile");}};
   const content = {
     innerHTML:"", removed:false, className:"",
     remove(){this.removed=true;},
     querySelector(selector) {
-      if (selector === ".vp03-reading-area") return {clientWidth:250,clientHeight:120};
+      if (selector === ".vp03-reading-area") return area;
       if (selector === ".vp03-reading-text") return textNode;
       const attr = selector.match(/^\[([^\]]+)\]$/)?.[1];
       if (!attr || !this.innerHTML.includes(attr)) return null;
@@ -112,7 +128,7 @@ function harness(mode) {
   const textNode = {style:{fontSize:"20px"},get scrollHeight(){return parseFloat(this.style.fontSize)*4;},scrollWidth:200};
   const overlay = {classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},
     toggle(k,on){if(on)classes.add(k);else classes.delete(k);},contains(k){return classes.has(k);}},
-    querySelector(){return {appendChild(){}};}};
+    querySelector(){return dialog;}};
   let profile="one", learned=false;
   let mission=mode==="mission"?{source:"daily_new_pet",awaitingVerse:true,profileId:"one",planId:"plan",planDay:"day",taskId:"task"}:null;
   let finish;
@@ -135,7 +151,8 @@ function harness(mode) {
   vm.createContext(env);
   vm.runInContext("var newVersePickerInfo=null;let newVersePickerChoosing=false;\n"+
     names.map(extract).join("\n")+"\nthis.session=()=>newVersePickerInfo;",env);
-  return {env,calls,trigger,content,textNode,classes,open:()=>env.openNewVersePickerInfo(item,trigger),
+  return {env,calls,trigger,content,textNode,classes,dialog,area,getRequestedHeight:()=>requestedHeight,
+    setMaxHeight:v=>maxHeight=v,open:()=>env.openNewVersePickerInfo(item,trigger),
     click:selector=>nodes.get(selector)?.onclick({stopPropagation(){}}),setProfile:v=>profile=v,
     setLearned:v=>learned=v,setMission:v=>mission=v,finish:v=>finish(v)};
 }
@@ -143,6 +160,11 @@ async function run() {
   for (const mode of ["normal","tutorial","mission","change"]) {
     const h=harness(mode);
     h.open();
+    for (const [count,color,tier] of [[1,"#a7cb6f",1],[16,"#ffc751",2],[26,"#ff5a51",3]]) {
+      const html=h.env.newVersePickerCardHtml({...item,verseText:Array(count).fill("word").join(" ")});
+      assert.ok(html.includes('style="background:'+color+'"></span>'));
+      assert.ok(html.includes(count+" words, length "+tier+" of 3"));
+    }
     assert.ok(h.env.session());
     assert.ok(h.env.app.inert && h.env.navBar.inert);
     assert.match(h.content.innerHTML,/God created everything\./);
@@ -160,9 +182,12 @@ async function run() {
     assert.match(h.content.innerHTML,/BSB/);
     assert.equal((h.content.innerHTML.match(/class="vp03-action-sizer" aria-hidden="true"/g)||[]).length,1);
     assert.equal(h.textNode.style.fontSize,"30px");
+    assert.equal(h.dialog.offsetHeight,400);
+    assert.equal(h.getRequestedHeight(),400);
     assert.ok(!h.calls.includes("stop"),"view change must not stop narration");
     h.click("[data-picker-back]");
     assert.equal(h.env.session().view,"info");
+    assert.equal(h.getRequestedHeight(),null);
     assert.ok(!h.calls.includes("stop"));
     const session=h.env.session();
     const choosing=h.env.chooseNewVersePickerInfo(session);
@@ -187,8 +212,26 @@ async function run() {
   await stale.env.chooseNewVersePickerInfo(stale.env.session());
   assert.deepEqual(stale.calls.filter(Array.isArray),[]);
   const fit=harness("normal");fit.open();fit.click("[data-picker-read]");
-  Object.defineProperty(fit.textNode,"scrollHeight",{get:()=>999});
-  fit.env.fitNewVerseReadingText();assert.equal(fit.textNode.style.fontSize,"20px");
+  // A longer verse expands only by its measured shortfall at 20px.
+  Object.defineProperty(fit.textNode,"scrollHeight",{configurable:true,get:()=>parseFloat(fit.textNode.style.fontSize)*9});
+  fit.env.fitNewVerseReadingText();
+  assert.equal(fit.getRequestedHeight(),460);
+  assert.equal(fit.dialog.offsetHeight,460);
+  assert.equal(fit.textNode.style.fontSize,"20px");
+  // New viewport cap must preserve readable scroll fallback, not clip text.
+  fit.setMaxHeight(420);
+  fit.env.fitNewVerseReadingText();
+  assert.equal(fit.dialog.offsetHeight,420);
+  assert.equal(fit.textNode.style.fontSize,"20px");
+  assert.ok(fit.textNode.scrollHeight>fit.area.clientHeight);
+  // Refit at the original height instead of accumulating growth.
+  fit.setMaxHeight(600);
+  Object.defineProperty(fit.textNode,"scrollHeight",{get:()=>parseFloat(fit.textNode.style.fontSize)*4});
+  fit.env.fitNewVerseReadingText();
+  assert.equal(fit.getRequestedHeight(),400);
+  assert.equal(fit.textNode.style.fontSize,"30px");
+  fit.env.closeDialog();
+  assert.equal(fit.getRequestedHeight(),null);
   console.log("VP03 PASS: actual tile/modal/route/fit functions, Info-to-Read continuity, explicit once-only choice, stale context guards and cancel; N7i covers audio lifecycle.");
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

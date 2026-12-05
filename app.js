@@ -21289,6 +21289,7 @@ function setNewVersePickerPreviewNotice(message) {
   newVersePickerInfo.notice = message;
   const status = newVersePickerInfo.content?.querySelector?.("[data-picker-audio-status]");
   if (status) status.textContent = message;
+  if (newVersePickerInfo.view === "read") scheduleNewVerseReadingFit(newVersePickerInfo);
 }
 
 function updateNewVersePickerAudioButtons(root = document) {
@@ -21455,6 +21456,7 @@ function newVersePickerCardHtml(
   const petEmoji = getBibloPetEmojiForVerseId(verseId);
   const learned =
     !!getVerseProgress(verseId)?.learnCompleted;
+  const length = window.BibloZooVersePickerMetadata?.getVerseLength(item?.verseText);
 
   return `
     <div class="new-verse-card-shell">
@@ -21463,7 +21465,7 @@ function newVersePickerCardHtml(
         type="button"
         data-new-verse-id="${escapeHtml(verseId)}"
         aria-haspopup="dialog"
-        aria-label="About ${escapeHtml(ref)}${learned ? ", learned" : ""}"
+        aria-label="About ${escapeHtml(ref)}${learned ? ", learned" : ""}${length?.tier ? ", " + length.wordCount + " words, length " + length.tier + " of 3" : ""}"
       >
       ${
         changeVerseMode && learned
@@ -21488,7 +21490,7 @@ function newVersePickerCardHtml(
       >
         ${escapeHtml(ref)}
       </div>
-      <span class="new-verse-info-icon" aria-hidden="true">i</span>
+      ${length?.tier ? `<span class="new-verse-info-icon" aria-hidden="true" style="background:${escapeHtml(length.color)}"></span>` : ""}
       </button>
     </div>
   `;
@@ -21525,6 +21527,7 @@ function releaseNewVersePickerInfo() {
   newVersePickerInfo = null;
   stopNewVersePickerPreviewAudio();
   session.content.remove();
+  session.dialog.style.removeProperty("--vp03-reading-height");
   overlay.classList.remove("vp03-picker-overlay", "vp03-reading");
   app.inert = session.appWasInert;
   navBar.inert = session.navWasInert;
@@ -21538,11 +21541,23 @@ function fitNewVerseReadingText() {
   if (!session || session.view !== "read") return;
   const area = session.content.querySelector(".vp03-reading-area");
   const text = session.content.querySelector(".vp03-reading-text");
-  if (!area || !text || area.clientHeight <= 0 || area.clientWidth <= 0) return;
+  if (!area || !text) return;
+  const dialog = session.dialog;
+  // Start at the measured Info height on every fit, including after fonts,
+  // notice changes or viewport resize. CSS caps it to the safe viewport.
+  if (session.infoHeight > 0) dialog.style.setProperty("--vp03-reading-height", session.infoHeight + "px");
+  if (area.clientHeight <= 0 || area.clientWidth <= 0) return;
   // Use the existing Baloo font and measured DOM height. Respect user root
   // font enlargement; never shrink below the preferred readable minimum.
   const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
   let low = Math.ceil(rem * 1.25), high = Math.max(low, Math.floor(rem * 2.25));
+  // Only expand if the full verse cannot fit at the readable minimum.
+  // Grow by the actual shortfall rather than automatically filling the screen.
+  text.style.fontSize = low + "px";
+  const shortfall = Math.max(0, text.scrollHeight - area.clientHeight);
+  if (shortfall > 0 && dialog.offsetHeight > 0) {
+    dialog.style.setProperty("--vp03-reading-height", Math.ceil(dialog.offsetHeight + shortfall) + "px");
+  }
   let best = low;
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
@@ -21581,6 +21596,8 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
   const item = session.item;
   const reading = session.view === "read";
   overlay.classList.toggle("vp03-reading", reading);
+  if (!reading) session.dialog.style.removeProperty("--vp03-reading-height");
+  else if (session.infoHeight > 0) session.dialog.style.setProperty("--vp03-reading-height", session.infoHeight + "px");
   // All actions reserve the same intrinsic width, including while playing.
   // The sizer is invisible and excluded from accessibility and focus.
   const actionSizer = '<span class="vp03-action-sizer" aria-hidden="true">Listen to the Verse</span>';
@@ -21618,6 +21635,8 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
     renderNewVersePickerInfo(session, "read");
   });
   bind("[data-picker-read]", () => {
+    // Measure before replacing Info content; offsetHeight is in CSS pixels.
+    session.infoHeight = session.dialog.offsetHeight;
     session.view = "read";
     renderNewVersePickerInfo(session, "back");
   });
@@ -21640,8 +21659,9 @@ function openNewVersePickerInfo(item, trigger) {
   showDialog({ title: item.ref || item.id });
   const content = document.createElement("div");
   content.className = "vp03-picker-content";
-  overlay.querySelector(".dialog").appendChild(content);
-  const session = { item, trigger, route, content, view: "info", notice: "", committing: false,
+  const dialog = overlay.querySelector(".dialog");
+  dialog.appendChild(content);
+  const session = { item, trigger, route, content, dialog, infoHeight: 0, view: "info", notice: "", committing: false,
     appWasInert: app.inert, navWasInert: navBar.inert };
   newVersePickerInfo = session;
   overlay.classList.add("vp03-picker-overlay");

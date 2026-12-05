@@ -1,6 +1,14 @@
 # BibloZoo — Testing, PR Review, and iPhone Acceptance
 
-## CURRENT — VP03b picker polish / first instruction Back (December 5, 2026 US Eastern)
+## CURRENT — VP03c picker spacing, length dots, Reading height (December 5, 2026 US Eastern)
+
+VP03b [#291](https://github.com/andydoane/biblozoo/pull/291) merged at `40353b7c2d1c154b29f52efbd016f5f48f13f572`; exact [post-merge CI #47564082794](https://github.com/andydoane/biblozoo/actions/runs/47564082794) SUCCESS; no open ios-prep PR at inspection. Owner reports merged and tested VP03b, mostly working, with remaining three polish requests (bottom action spacing, colored smaller dot, Reading height); everything else is doing what they want. This is scoped owner acceptance, not a separately enumerated device/OS/audio/accessibility matrix or a new VP02/#286 hardware report.
+
+V8 syntax parse of app.js, updated CI-wired `scripts/validate_vp03_picker_info.js` and service-worker.js PASS; actual updated VP03 source-contract regression executed successfully through lightweight V8 Node/VM shim, including three actual tile color/accessible count assertions, matched gap/diameter CSS, short stays same, long grows by shortfall, viewport cap/scroll, repeated fit shrinks and Back/dismiss clears height; existing route and audio continuity assertions retained. Not actual Node CI, DOM layout, Xcode or hardware testing. Full CI/build and device acceptance pending.
+
+Owner focused acceptance: compact iPhone and iPad, compare bottom Read Full Verse/Choose This Verse gap with an external game title/mode screen; other elements retain breathing room. Check short/medium/long verses (including exact 15/16 and 25/26 boundaries) for small plain green/yellow/red markers and whole-tile Info opening, learned check and accessible label. Read a short verse: same card height as Info; long verse may expand if needed to maintain readable minimum; largest text, compact/rotated viewport, fonts and inline mute/failure notice: full Scripture visible or scrollable, no clipping; Back returns natural Info height, repeat/open another tile no stale height. Play while switching views, Listen/Stop and dismiss; first Learn instruction Back and all original Choose/mission/progress behavior preserved. Record scoped PASS/FAIL/NOT TESTED, no reinstall/reset/import. Owner reviews/merges only after green checks, then tests VP03c on device. VP04 remains separate and not started; proceed only after owner acceptance/request. No native policy, verse data, reward, permission, build number, distribution, main or public-release HOLD change.
+
+## HISTORICAL — VP03b picker polish / first instruction Back (December 5, 2026 US Eastern)
 
 VP03 [#290](https://github.com/andydoane/biblozoo/pull/290) merged at `2dbac3466e2a50fa3eea8904a4f15656247ade17`; exact [post-merge CI #47543345047](https://github.com/andydoane/biblozoo/actions/runs/47543345047) SUCCESS. Owner tested the new Info popup and reported “a whole lot of good,” with screenshot and requested visual refinements. This is scoped feedback, not a complete iPhone/iPad, audio, accessibility, or route PASS. VP02 smoke and #286 Meaning physical reports remain unrecorded.
 
