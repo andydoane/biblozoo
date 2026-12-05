@@ -384,6 +384,9 @@ jobs:
         if: github.base_ref == 'experiment/native-ios-audio' || github.base_ref == 'integration/native-audio-to-ios-prep' || github.base_ref == 'ios-prep' || github.ref == 'refs/heads/experiment/native-ios-audio' || github.ref == 'refs/heads/integration/native-audio-to-ios-prep' || github.ref == 'refs/heads/ios-prep'
         run: node scripts/validate_native_new_verse_picker_n7i.js
 
+      - name: Validate VP03 verse Info and Reading modal contracts
+        run: node scripts/validate_vp03_picker_info.js
+
       # N7h: Daily Questions answer MP3 and generated Sounds Like prompt must
       # use the native bridge in Audio Test iOS, never HTML/WebAudio fallback.
       - name: Validate N7h Daily Questions native audio and interruption safety

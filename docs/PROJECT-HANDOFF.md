@@ -1,6 +1,22 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — VP02 verse picker metadata and catalog helpers (December 5, 2026 US Eastern)
+## CURRENT — VP03 verse Info / Reading modal (December 5, 2026 US Eastern)
+
+Owner merged VP02 [#289](https://github.com/andydoane/biblozoo/pull/289) at `4b88444bfe19a47d0373274963a1ab4281977137`; exact [post-merge Actions #47541187320](https://github.com/andydoane/biblozoo/actions/runs/47541187320) SUCCESS. No open ios-prep PR at inspection. Owner explicitly requested VP03 using existing app design language. VP02 physical smoke result not supplied; #286 Meaning device result also not supplied. No claim of hardware PASS.
+
+VP03 candidate: one semantic existing two-column verse tile with decorative purple Info glyph, learned checkmark retained. Tile opens shared overlay with white Learn-style card, Baloo 2, existing purple/charcoal/rounded dlg-btn controls; full reference and X, smaller actual pet art, Listen/Stop, approved short summary, exact VP02 length bars/word count, Read Full Verse and explicit Choose This Verse. Reading replaces Info content in same shared overlay; Back returns, backdrop closes, Escape/Tab and inert background/focus restoration; actual stored text/BSB, measured 20–36px at normal root size, flex viewport safe bounds and scroll fallback at readable minimum. Audio continues across view switches; existing N7i gesture/optional mute/native full-verse only/no native Web fallback, inline notice instead of replacing modal; cleanup on close/selection/route/render/background/pagehide/mute/interruption and token fencing. Context/profile/eligibility/mission checked again at Choose; guard pending double selection; original tutorial/normal/mission/Change Verse dispatch only on Choose. No starter, suggested or topic UI yet. No verse data, native policy, rewards, progress, permissions or release changes. Cache version 2026_Dec_05_vp03_picker_info.
+
+Validation candidate: existing N7i actual controller VM updated for modal Listen/inline notice, new `scripts/validate_vp03_picker_info.js` actual source-function VM for tile/modal/route/fit and stale/double choice, wired into existing CI. Source-level inspection and connector commit checks only; full Node suite/build, browser layout/VoiceOver, Xcode/device/offline/acoustic acceptance not performed locally. Exact PR-head CI pending. Owner: after green CI and review/merge, test compact iPhone and iPad, all four routes, full verse fit, focus/backdrop/scroll/taps, audio both directions/interruptions/mute/Silent ON/OFF, learned markers and progress/rewards. See TESTING.md and AUDIO-RECOVERY.md. No production-ID install without owner authorization. No automatic merge; public-release HOLD unchanged.
+
+| Current work | Status | Next gate |
+| --- | --- | --- |
+| VP02 | MERGED; exact post-merge CI SUCCESS; device smoke not reported | Record actual report |
+| VP03 | Candidate | Exact-head green CI, owner review/merge and device acceptance |
+| VP04–VP06 | PLANNED | Separate owner request after VP03 acceptance |
+
+**One next action:** review VP03; after green checks, owner merges and tests. No VP04 until owner requests it.
+
+## HISTORICAL — VP02 verse picker metadata candidate (December 5, 2026 US Eastern; merged #289)
 
 Owner merged VP01 [#288](https://github.com/andydoane/biblozoo/pull/288) at `ac363e97c0e28dc94a969d9a7d7854d83a1ab67e`; exact [post-merge CI #47535544784](https://github.com/andydoane/biblozoo/actions/runs/47535544784) SUCCESS. No open ios-prep PR at initial inspection. Owner provided 123-row reviewed workbook and explicitly authorized VP02. All 123 summary strings matched the workbook's entire column (62 Edit? marks, 63 actual differences from merged audit), after agreed Mark 1:17 period and Mark 10:45 “others” correction. All IDs, reference labels, counts, tiers and topic strings matched the workbook and master audit; no category changes. [Approved master table](VP01-VERSE-PICKER-CONTENT-AUDIT.md) and [roadmap](VERSE-PICKER-PR-ROADMAP.md).
 

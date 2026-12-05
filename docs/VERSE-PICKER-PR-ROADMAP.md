@@ -1,6 +1,6 @@
 # BibloZoo — Verse picker discovery and onboarding PR roadmap
 
-**CURRENT (December 5, 2026 US Eastern):** VP01 [#288](https://github.com/andydoane/biblozoo/pull/288) MERGED at `ac363e97c0e28dc94a969d9a7d7854d83a1ab67e`; [exact post-merge CI #47535544784](https://github.com/andydoane/biblozoo/actions/runs/47535544784) SUCCESS. Owner supplied complete approved spreadsheet (topics unchanged) and authorized VP02. VP02 metadata/helper candidate adds only approved summary/topics to 123 published files, central taxonomy/starter IDs and pure length helpers, loader metadata, packaging/cache and regression coverage. No picker UI changes yet; final CI and device smoke pending. VP03–VP06 PLANNED. #286 hardware acceptance not reported here.
+**CURRENT (December 5, 2026 US Eastern):** VP02 [#289](https://github.com/andydoane/biblozoo/pull/289) MERGED at `4b88444bfe19a47d0373274963a1ab4281977137`; [exact post-merge CI #47541187320](https://github.com/andydoane/biblozoo/actions/runs/47541187320) SUCCESS; owner hardware smoke not reported. Owner authorized VP03 with existing design language. Info/Reading/Choose candidate uses shared overlay, existing card/controls, N7i audio, VP02 summaries and length bars. Exact-head CI and owner device acceptance pending. VP04–VP06 PLANNED.
 
 **Owner workflow:** One focused PR at a time, refresh current base/PRs/CI and owner reports before each; owner reviews/merges and reports actual device results. Update this roadmap and [PROJECT-HANDOFF.md](PROJECT-HANDOFF.md) in every slice, with [TESTING.md](TESTING.md) and [AUDIO-RECOVERY.md](AUDIO-RECOVERY.md) when applicable. Each code PR includes focused executable regression coverage wired into existing CI, full applicable regressions and production web build, plus an explicit device checklist. Stop at each gate; no automatic merge or subsequent implementation until owner requests it. No production-ID install, upload, TestFlight build/version change, public release or main changes authorized here. Existing adult-only beta and public-release parental authorization HOLD remain.
 
@@ -99,8 +99,8 @@ Sample proposed summaries, not yet approved exhaustive master table:
 | Packet | Scope | Status / dependency |
 | --- | --- | --- |
 | VP01 | Content audit / owner-reviewed master table | MERGED #288; [approved 123-row table](VP01-VERSE-PICKER-CONTENT-AUDIT.md) |
-| VP02 | Metadata and catalog helpers/validation | CANDIDATE; approved spreadsheet applied; exact-head CI and owner smoke pending |
-| VP03 | Shared Info + Read popup, confirmation and preview | PLANNED; VP02 merged |
+| VP02 | Metadata and catalog helpers/validation | MERGED #289; exact post-merge CI SUCCESS; owner smoke not reported |
+| VP03 | Shared Info + Read popup, confirmation and preview | CANDIDATE; CI and owner device acceptance pending |
 | VP04 | Fixed onboarding starter pack + full-library round trip | PLANNED; VP03 owner acceptance |
 | VP05 | Suggested discovery, nonrepeating shuffle + full library | PLANNED; VP04 owner acceptance |
 | VP06 | Topic selector, topic results, integrated regression and polish | PLANNED; VP05 owner acceptance and approved topic art |
@@ -136,6 +136,6 @@ Add Browse by Topic button and topic tiles using approved taxonomy/art, filter o
 
 ## 5. Next action
 
-Owner reviews VP02; merge only after exact-head CI passes, then smoke-test existing picker/Learn/Meaning offline. On separate request begin **VP03** from refreshed stable ios-prep; no Info/Read UI yet. If #286 device results arrive, record exactly what owner reports. No unresolved decision blocks writing this roadmap; individual topic assignments, summaries, art and device-fit tuning are intentionally review gates, not finalized claims.
+Owner reviews VP03; merge only after exact-head CI passes, then test Info/Reading/selection/audio on physical devices. On separate owner request after acceptance begin **VP04** from refreshed stable ios-prep. If #286 device results arrive, record exactly what owner reports. No unresolved decision blocks writing this roadmap; individual topic assignments, summaries, art and device-fit tuning are intentionally review gates, not finalized claims.
 
 Links: [Living handoff](PROJECT-HANDOFF.md) · [Testing](TESTING.md) · [Audio recovery](AUDIO-RECOVERY.md) · [N7i](N7I-NATIVE-NEW-VERSE-PICKER-PREVIEWS.md) · [PR template](../.github/pull_request_template.md).
