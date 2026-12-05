@@ -10149,6 +10149,8 @@ async function loadVerseList() {
               String(
                 verseJson.verseText || ""
               ).trim(),
+            ...(window.BibloZooVersePickerMetadata?.normalize?.(verseJson) ||
+              { summary: "", topics: [] }),
             echoParts: Array.isArray(verseJson.echoParts)
               ? verseJson.echoParts : [],
             hidePlan: Array.isArray(verseJson.hidePlan)
