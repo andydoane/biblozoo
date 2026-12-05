@@ -1,6 +1,6 @@
 # BibloZoo — Verse picker discovery and onboarding PR roadmap
 
-**CURRENT (December 5, 2026 US Eastern):** Owner-approved UX direction; roadmap only. No feature code, verse JSON edits, art, audio, tests, workflow, or cache changes in this planning PR. All VP01–VP06 below are **PLANNED / NOT IMPLEMENTED / NOT DEVICE TESTED**. Target stable `ios-prep`; verified base [`33c0432912b4d11550e980fabfe085d53b655c64`](https://github.com/andydoane/biblozoo/commit/33c0432912b4d11550e980fabfe085d53b655c64), merge of [#286](https://github.com/andydoane/biblozoo/pull/286); exact post-merge [Actions #47475597179](https://github.com/andydoane/biblozoo/actions/runs/47475597179) SUCCESS. No open PR targeting ios-prep at inspection. #286 Meaning narration hardware acceptance not reported in this conversation; do not infer it from CI.
+**CURRENT (December 5, 2026 US Eastern):** Roadmap [#287](https://github.com/andydoane/biblozoo/pull/287) MERGED at `859daecfca31a237679c0a7466e4794ce0bedc35`; exact [post-merge Actions #47532227481](https://github.com/andydoane/biblozoo/actions/runs/47532227481) SUCCESS. Owner requested VP01; [VP01 content audit](VP01-VERSE-PICKER-CONTENT-AUDIT.md) is documentation-only review candidate, 123 proposed summaries and topic assignments, no runtime/data changes. VP02–VP06 remain PLANNED / NOT IMPLEMENTED. #286 Meaning narration hardware acceptance not reported here.
 
 **Owner workflow:** One focused PR at a time, refresh current base/PRs/CI and owner reports before each; owner reviews/merges and reports actual device results. Update this roadmap and [PROJECT-HANDOFF.md](PROJECT-HANDOFF.md) in every slice, with [TESTING.md](TESTING.md) and [AUDIO-RECOVERY.md](AUDIO-RECOVERY.md) when applicable. Each code PR includes focused executable regression coverage wired into existing CI, full applicable regressions and production web build, plus an explicit device checklist. Stop at each gate; no automatic merge or subsequent implementation until owner requests it. No production-ID install, upload, TestFlight build/version change, public release or main changes authorized here. Existing adult-only beta and public-release parental authorization HOLD remain.
 
@@ -98,7 +98,7 @@ Sample proposed summaries, not yet approved exhaustive master table:
 
 | Packet | Scope | Status / dependency |
 | --- | --- | --- |
-| VP01 | Content audit / owner-reviewable master table | PLANNED; after roadmap merge and owner request |
+| VP01 | Content audit / owner-reviewable master table | REVIEW CANDIDATE; [123-row audit](VP01-VERSE-PICKER-CONTENT-AUDIT.md); owner wording/topic approval pending |
 | VP02 | Metadata and catalog helpers/validation | PLANNED; approved VP01 |
 | VP03 | Shared Info + Read popup, confirmation and preview | PLANNED; VP02 merged |
 | VP04 | Fixed onboarding starter pack + full-library round trip | PLANNED; VP03 owner acceptance |
@@ -136,6 +136,6 @@ Add Browse by Topic button and topic tiles using approved taxonomy/art, filter o
 
 ## 5. Next action
 
-Owner reviews and merges this documentation-only roadmap. On separate owner authorization, start **VP01** from refreshed stable ios-prep, producing the full 123-row reviewable content specification before making data or runtime edits. If #286 device results arrive, record exactly what owner reports. No unresolved decision blocks writing this roadmap; individual topic assignments, summaries, art and device-fit tuning are intentionally review gates, not finalized claims.
+Owner reviews the VP01 master table and approves or requests revisions to summaries, topics and noted wording issues. After owner approval/merge and separate request, start **VP02** from refreshed stable ios-prep; no JSON or runtime changes before that gate. If #286 device results arrive, record exactly what owner reports. No unresolved decision blocks writing this roadmap; individual topic assignments, summaries, art and device-fit tuning are intentionally review gates, not finalized claims.
 
 Links: [Living handoff](PROJECT-HANDOFF.md) · [Testing](TESTING.md) · [Audio recovery](AUDIO-RECOVERY.md) · [N7i](N7I-NATIVE-NEW-VERSE-PICKER-PREVIEWS.md) · [PR template](../.github/pull_request_template.md).
