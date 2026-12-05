@@ -1,6 +1,23 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — Meaning narration integration candidate (December 4, 2026 US Eastern)
+## CURRENT — Verse picker discovery / onboarding roadmap (December 5, 2026 US Eastern)
+
+**Verified stable ios-prep baseline:** `33c0432912b4d11550e980fabfe085d53b655c64`, merged [#286](https://github.com/andydoane/biblozoo/pull/286); exact [post-merge CI #47475597179](https://github.com/andydoane/biblozoo/actions/runs/47475597179) SUCCESS, no open ios-prep PR at inspection. #286 Meaning narration is **MERGED / automated checks passed / physical iPhone/iPad acceptance not reported here**; its candidate/pending-CI snapshot below is historical, not an open PR. No new owner device evidence supplied. Retain existing Meaning essential voice policy separately from optional picker previews.
+
+**Owner-approved design direction, documentation only:** [Verse picker PR roadmap](VERSE-PICKER-PR-ROADMAP.md) records six fixed onboarding verses in order (Genesis 1:1, Philippians 4:13, John 3:16, Proverbs 3:5, Psalm 46:1, 1 Peter 5:7); Explore All; existing purple/two-column tile look with Info glyph and entire tile opening Info; explicit Choose This Verse only; short 5–12-word summaries, three ascending length bars (1–15 #a7cb6f, 16–25 #ffc751, 26+ #ff5a51, no difficulty names), separate Read Full Verse modal view with Back/reference/Listen and smart-fit full Scripture, same preview owner across views, stop on dismiss/commit. Ordinary Suggested Verses four unique random tiles, no progress bar, shuffle-bag no repeats until exhaustion, fill across cycle, reset on leaving page; Browse by Topic and full-library views. 124 catalog IDs / 123 published per previous read-only review, John 11:35 unpublished; refresh audit in VP01. Proposed 12 topics, per-verse summary/topics content to be reviewed before metadata edits.
+
+| Current work | Status | Next gate |
+| --- | --- | --- |
+| #286 Learn Meaning narration | MERGED; exact post-merge CI SUCCESS; owner hardware result not reported here | Record actual owner device result when provided |
+| Verse picker roadmap | Documentation-only candidate; no runtime/data/assets/cache/tests changes | Owner review/merge |
+| VP01 content audit | PLANNED, not implemented | Owner requests separate PR after roadmap merge |
+| VP02–VP06 metadata, Info/Read, starter, suggestions, topics | PLANNED, not implemented or device tested | Sequential owner-reviewed gates in roadmap |
+
+Source review: app.js picker/load/selection/audio helpers, current verse data and styles, branch-local handoff, prior grouped PR roadmaps, TESTING/AUDIO-RECOVERY, package scripts and PR template. No local build, source tests or device tests run for this docs-only candidate. No new testing/audio contract yet, so those two living docs unchanged; update in runtime slices. Roadmap records proposed validation and device gates. Preserve profile/tutorial/mission/reward state, optional N7i native audio gesture/cleanup and no Web fallback, IP11 touch/scroll, offline, privacy and existing release HOLD. No direct push, merge, installation, public distribution, or main changes.
+
+**One next action:** owner reviews/merges roadmap; then explicitly requests VP01 full 123-row summary/topic audit. No feature implementation until authorized.
+
+## HISTORICAL — Meaning narration integration candidate (December 4, 2026 US Eastern; merged #286, see current checkpoint above)
 
 Owner authorized the feature PR after accepting #284 and merging audit #285. Filename corrections 3450a4ab, bf3e0d68, 8ad7f8a7 are on ios-prep. Rechecked current complete tree against all 124 IDs: 123 matching nonempty individual recordings, no remaining whitespace errors; John 11:35 alone is absent and unpublished. Keep instructions_meaning.mp3 distinct. Owner clarified Meaning is essential spoken voice: plays even when optional effects are muted or iPhone Silent Mode is ON; no Read and Continue or manual Pause.
 
