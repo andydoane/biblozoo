@@ -46,6 +46,13 @@ assert.match(extract("render"), /newVersePickerInfo\) closeDialog\(\)/);
 assert.match(src, /if \(e.target === overlay\) closeDialog\(\)/);
 assert.match(css, /#overlay\.vp03-picker-overlay \.dialog[\s\S]*?100dvh/);
 assert.match(css, /\.vp03-reading-area\s*\{[\s\S]*?overflow: auto/);
+// VP06b: grid, list and pill share the same 100% parent width; padding
+// stays within the border box, and the labels can wrap for large text.
+assert.match(css, /\.practice-card-list\s*\{[^}]*width: 100%/);
+assert.match(css, /\.new-verse-grid\s*\{[^}]*width: 100%/);
+assert.match(css, /\.vp06-length-key,\s*\.new-verse-picker-screen \.vp06-topic-heading\s*\{[^}]*box-sizing: border-box;[^}]*width: 100%;[^}]*background: #333333;[^}]*color: #fff;[^}]*border-radius: 999px;/);
+assert.match(css, /\.vp06-length-key\s*\{[^}]*flex-wrap: wrap/);
+assert.match(css, /\.vp03-reading-main > \.vp03-audio-status\s*\{[^}]*flex: 0 0 auto/);
 assert.match(css, /\.vp03-info-main\s*\{[\s\S]*?overflow-y: auto/);
 assert.match(css, /\.new-verse-info-icon\s*\{[\s\S]*?pointer-events: none/);
 // VP03c: marker and bottom action spacing use established shared contracts.
@@ -221,8 +228,10 @@ function verifyStarterPack() {
   const click=attr=>current.querySelector("["+attr+"]")?.onclick({stopPropagation(){}});
   env.render();
   assert.deepEqual(ids(),expected);
-  assert.match(current.innerHTML,/Verse Length/);
-  assert.match(current.innerHTML,/Short[\s\S]*Medium[\s\S]*Long/);
+  assert.match(current.innerHTML,/class="vp06-length-key" role="group" aria-label="Verse length"/);
+  assert.doesNotMatch(current.innerHTML,/vp06-length-key-title|>Verse Length</);
+  assert.match(current.innerHTML,/#a7cb6f[\s\S]*Short[\s\S]*#ffc751[\s\S]*Medium[\s\S]*#ff5a51[\s\S]*Long/);
+  assert.doesNotMatch(current.innerHTML,/vp06-topic-heading/);
   assert.match(current.innerHTML,/Explore All Verses/);
   assert.ok(!current.innerHTML.includes("Browse by Topic"));
   assert.ok(!current.innerHTML.includes("Suggested Verses"));
@@ -253,7 +262,8 @@ function verifyStarterPack() {
   assert.equal(env.State.todoTutorialPage,3);assert.equal(previewStops,1);
   env.State.screen="picker";tutorial=false;env.render();
   assert.equal(ids().length,4);assert.match(current.innerHTML,/Suggested Verses/);
-  assert.match(current.innerHTML,/Verse Length/);
+  assert.match(current.innerHTML,/class="vp06-length-key" role="group" aria-label="Verse length"/);
+  assert.doesNotMatch(current.innerHTML,/vp06-length-key-title|>Verse Length</);
   assert.match(current.innerHTML,/Browse by Topic/);
   assert.match(current.innerHTML,/Explore All Verses/);
   assert.match(current.innerHTML,/Show Four More/);
@@ -273,7 +283,7 @@ function verifyStarterPack() {
   // Topic chooser opens from suggestions and returns to fresh suggestions.
   const beforeTopics=env.State.suggestedPickerSession;
   click("data-picker-browse-topics");
-  assert.equal(ids().length,0);assert.doesNotMatch(current.innerHTML,/Verse Length/);
+  assert.equal(ids().length,0);assert.doesNotMatch(current.innerHTML,/vp06-length-key|vp06-topic-heading/);
   assert.equal((current.innerHTML.match(/data-picker-topic="/g)||[]).length,12);
   for(const label of ["Salvation","Wisdom","God&#39;s Promises"]) assert.ok(current.innerHTML.includes(label));
   assert.doesNotMatch(current.innerHTML,/Forgiveness &amp; Salvation|Making Wise Choices/);
@@ -288,8 +298,15 @@ function verifyStarterPack() {
   assert.equal(env.switchVersePickerTopicView("jesus",current,env.newVersePickerRouteSnapshot()),false);
   assert.equal(env.switchVersePickerTopicView("unknown",current,env.newVersePickerRouteSnapshot()),false);
   assert.equal(env.switchVersePickerTopicView("forgiveness_salvation",current,env.newVersePickerRouteSnapshot()),true);
-  assert.deepEqual(ids(),[other]);assert.match(current.innerHTML,/Verse Length/);
-  assert.match(current.innerHTML,/Salvation/);
+  assert.deepEqual(ids(),[other]);assert.match(current.innerHTML,/class="vp06-length-key" role="group" aria-label="Verse length"/);
+  assert.doesNotMatch(current.innerHTML,/vp06-length-key-title|>Verse Length</);
+  assert.match(current.innerHTML,/class="practice-pick-heading vp06-topic-heading">\s*Salvation\s*<\/div>/);
+  // A previously available topic may become empty; retain its heading and key.
+  learned.add(other);env.render();
+  assert.deepEqual(ids(),[]);
+  assert.match(current.innerHTML,/class="practice-pick-heading vp06-topic-heading">Salvation<\/div>/);
+  assert.match(current.innerHTML,/class="vp06-length-key"/);
+  learned.delete(other);env.render();
   click("data-home-pill");assert.equal(ids().length,0);
   click("data-home-pill");assert.equal(ids().length,4);
   assert.ok(env.State.suggestedPickerSession!==beforeTopics);
@@ -308,6 +325,7 @@ function verifyStarterPack() {
   assert.equal(ids().length,1);assert.doesNotMatch(current.innerHTML,/Show Four More/);
   learned.add(expected[0]);env.render();assert.equal(ids().length,0);
   assert.match(current.innerHTML,/All Verses Learned/);assert.doesNotMatch(current.innerHTML,/Show Four More/);
+  assert.match(current.innerHTML,/class="vp06-length-key"/);
   learned=new Set();tutorial=true;mission={source:"daily_new_pet",awaitingVerse:true};env.render();
   assert.equal(ids().length,4);assert.match(current.innerHTML,/Choose Your Mission Verse/);
   click("data-picker-explore-all");assert.deepEqual(ids(),catalog.map(x=>x.id));
@@ -316,7 +334,8 @@ function verifyStarterPack() {
   env.State.screen="picker";
   mission=null;search="?changeVerse=1";learned.add(other);env.render();
   assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Change Verse/);
-  assert.match(current.innerHTML,/Verse Length/);
+  assert.match(current.innerHTML,/class="vp06-length-key" role="group" aria-label="Verse length"/);
+  assert.doesNotMatch(current.innerHTML,/vp06-length-key-title|>Verse Length</);
   assert.doesNotMatch(current.innerHTML,/Browse by Topic/);
   assert.match(current.innerHTML,/new-verse-card-learned/);
   search="";env.window.BibloZooVersePickerMetadata=undefined;env.render();
@@ -446,7 +465,10 @@ async function run() {
     assert.match(h.content.innerHTML,/class="vp03-corner vp03-back no-zoom"[^>]*aria-label="Back to verse info">◀/);
     assert.match(h.content.innerHTML,/In the beginning God created the heavens and the earth\./);
     assert.doesNotMatch(h.content.innerHTML,/data-picker-choose/);
-    assert.match(h.content.innerHTML,/BSB/);
+    assert.doesNotMatch(h.content.innerHTML,/vp03-translation|>BSB</);
+    assert.match(h.content.innerHTML,/class="vp03-reading-area"[\s\S]*?<\/div><\/div><button[^>]*data-new-verse-preview-id/);
+    assert.equal((h.content.innerHTML.match(/data-new-verse-preview-id=/g)||[]).length,1);
+    assert.match(h.content.innerHTML,/data-picker-audio-status/);
     assert.equal((h.content.innerHTML.match(/class="vp03-action-sizer" aria-hidden="true"/g)||[]).length,1);
     assert.equal(h.textNode.style.fontSize,"30px");
     assert.equal(h.dialog.offsetHeight,400);

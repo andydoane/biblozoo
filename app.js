@@ -21693,11 +21693,10 @@ function versePickerTopics() {
 function versePickerLengthLegendHtml() {
   const colors = window.BibloZooVersePickerMetadata?.TIER_COLORS;
   if (!colors) return "";
-  return '<div class="vp06-length-key"><div class="vp06-length-key-title">Verse Length</div>' +
-    '<div class="vp06-length-key-items">' +
+  return '<div class="vp06-length-key" role="group" aria-label="Verse length">' +
     ["Short","Medium","Long"].map((label,i) =>
       '<span><i aria-hidden="true" style="background:' + escapeHtml(colors[i+1]) + '"></i>' +
-      label + '</span>').join("") + '</div></div>';
+      label + '</span>').join("") + '</div>';
 }
 
 function versePickerTopicCardsHtml() {
@@ -21836,10 +21835,10 @@ function renderNewVersePickerInfo(session, focusTarget = "back") {
   const back = '<button class="vp03-corner vp03-back no-zoom" type="button" data-picker-back aria-label="' +
     (reading ? "Back to verse info" : "Back to verse picker") + '">◀</button>';
   session.content.innerHTML = back + (reading
-    ? '<div class="vp03-reading-main">' + listen +
+    ? '<div class="vp03-reading-main">' +
       '<div class="vp03-reading-area" tabindex="0" aria-label="Scripture"><div class="vp03-reading-text">' +
       escapeHtml(item.verseText) + '</div></div>' +
-      '<div class="vp03-translation">' + escapeHtml(item.translation) + '</div></div>'
+      listen + '</div>'
     : '<div class="vp03-info-main"><div class="vp03-pet new-verse-card-pet" aria-hidden="true">' +
       bibloPetVisualHtml(item.id, getBibloPetEmojiForVerseId(item.id)) + '</div>' +
       listen + '<div class="vp03-summary"><h4>What’s this verse about?</h4><div>' +
@@ -22343,7 +22342,7 @@ function screenNewVersePicker(idx) {
 
   const cardsHtml = topicPage ? versePickerTopicCardsHtml() : verseItems.length
     ? `
-      <div class="practice-pick-heading">
+      <div class="practice-pick-heading${topic ? " vp06-topic-heading" : ""}">
         ${
           topic ? escapeHtml(topic.label) : suggestedPicker
             ? "Suggested Verses"
@@ -22366,6 +22365,7 @@ function screenNewVersePicker(idx) {
       </div>
     `
     : `
+      ${topic ? '<div class="practice-pick-heading vp06-topic-heading">' + escapeHtml(topic.label) + '</div>' : ""}
       ${versePickerLengthLegendHtml()}
       <div class="practice-empty-card">
         <div class="practice-empty-title">${topicId ? "No Unlearned Verses" : starterPicker ? "Explore More Verses" : "All Verses Learned!"}</div>
