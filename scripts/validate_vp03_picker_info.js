@@ -21,6 +21,7 @@ const names = ["newVersePickerCardHtml", "newVersePickerRouteSnapshot", "getNewV
   "switchTutorialVersePickerView",
   "shuffledSuggestedVerseIds","drawSuggestedVerseBatch","getSuggestedVerseSession",
   "switchSuggestedVersePickerView","showFourMoreSuggestedVerses",
+  "versePickerTopics","versePickerLengthLegendHtml","versePickerTopicCardsHtml","switchVersePickerTopicView",
   "newVersePickerInfoIsCurrent", "releaseNewVersePickerInfo", "fitNewVerseReadingText",
   "scheduleNewVerseReadingFit", "newVersePickerLengthHtml", "renderNewVersePickerInfo",
   "openNewVersePickerInfo", "chooseNewVersePickerInfo"];
@@ -110,7 +111,7 @@ function verifyFirstInstructionBack() {
 verifyFirstInstructionBack();
 const item = {id:"genesis_1_1",ref:"Genesis 1:1",verseText:"In the beginning God created the heavens and the earth.",
   summary:"God created everything.",translation:"BSB"};
-const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 function harness(mode) {
   const calls = [], classes = new Set(), nodes = new Map();
   let requestedHeight = null, maxHeight = 600;
@@ -172,7 +173,8 @@ function verifyStarterPack() {
   const expected = ["genesis_1_1","philippians_4_13","john_3_16","proverbs_3_5","psalm_46_1","1_peter_5_7"];
   assert.deepEqual(starterIds,expected);
   const other = "acts_16_31";
-  const catalog = [other,...starterIds.slice().reverse()].map(id=>({id,ref:id,verseText:"A verse."}));
+  const catalog = [other,...starterIds.slice().reverse()].map(id=>({id,ref:id,verseText:"A verse.",
+    topics:id===other?["forgiveness_salvation","wise_choices"]:["faith_trust","gods_word_promises"]}));
   let learned = new Set(), profile = "fresh", tutorial = true, mission = null, search = "";
   let current, renders = 0, focus = 0, routes = [], previewStops = 0;
   const scroll = {scrollTop:123};
@@ -184,13 +186,15 @@ function verifyStarterPack() {
       if (!nodes.has(attr)) nodes.set(attr,{onclick:null,focus(){focus++;}});
       return nodes.get(attr);
     },querySelectorAll(selector) {
+      if (selector === "[data-picker-topic]") return Array.from(
+        this.innerHTML.matchAll(/data-picker-topic="([^"]+)"/g),m=>({dataset:{pickerTopic:m[1]}}));
       if (selector !== "[data-new-verse-id]") return [];
       return Array.from(this.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>({dataset:{newVerseId:m[1]}}));
     }};
     return root;
   }
   const Screen = {NEW_VERSE_PICKER:"picker",TODO_DEV:"tutorial",TITLE:"title"};
-  const env = {URLSearchParams, Screen, State:{screen:"picker",isSliding:false,tutorialPickerLibraryProfileId:null},
+  const env = {URLSearchParams, Screen, IMG_DIR:"verse_images/", State:{screen:"picker",isSliding:false,tutorialPickerLibraryProfileId:null},
     window:{location:{get search(){return search;}},BibloZooVersePickerMetadata:meta},
     document:{hidden:false,createElement:makeRoot},VERSE_LIST:catalog,
     getUnlearnedVerseListItems:()=>catalog.filter(x=>!learned.has(x.id)),
@@ -210,12 +214,15 @@ function verifyStarterPack() {
     ["newVersePickerRouteSnapshot","getNewVersePickerItems","switchTutorialVersePickerView","newVersePickerCardHtml",
       "shuffledSuggestedVerseIds","drawSuggestedVerseBatch","getSuggestedVerseSession",
   "switchSuggestedVersePickerView","showFourMoreSuggestedVerses",
+      "versePickerTopics","versePickerLengthLegendHtml","versePickerTopicCardsHtml","switchVersePickerTopicView",
       "tutorialBackPillHtml","bindNewVersePickerHomePill","screenNewVersePicker"].map(extract).join("\n")+
     "\nthis.setModal=v=>newVersePickerInfo=v;this.setChoosing=v=>newVersePickerChoosing=v;",env);
   const ids=()=>Array.from(current.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>m[1]);
   const click=attr=>current.querySelector("["+attr+"]")?.onclick({stopPropagation(){}});
   env.render();
   assert.deepEqual(ids(),expected);
+  assert.match(current.innerHTML,/Verse Length/);
+  assert.match(current.innerHTML,/Short[\s\S]*Medium[\s\S]*Long/);
   assert.match(current.innerHTML,/Explore All Verses/);
   assert.ok(!current.innerHTML.includes("Browse by Topic"));
   assert.ok(!current.innerHTML.includes("Suggested Verses"));
@@ -246,6 +253,8 @@ function verifyStarterPack() {
   assert.equal(env.State.todoTutorialPage,3);assert.equal(previewStops,1);
   env.State.screen="picker";tutorial=false;env.render();
   assert.equal(ids().length,4);assert.match(current.innerHTML,/Suggested Verses/);
+  assert.match(current.innerHTML,/Verse Length/);
+  assert.match(current.innerHTML,/Browse by Topic/);
   assert.match(current.innerHTML,/Explore All Verses/);
   assert.match(current.innerHTML,/Show Four More/);
   const first=ids(), oldRefresh=current.querySelector("[data-picker-show-more]");
@@ -261,6 +270,35 @@ function verifyStarterPack() {
   assert.equal(env.State.suggestedPickerSession,null);assert.match(current.innerHTML,/Back to suggested verses/);
   click("data-home-pill");assert.equal(ids().length,4);
   assert.ok(env.State.suggestedPickerSession!==oldSession);
+  // Topic chooser opens from suggestions and returns to fresh suggestions.
+  const beforeTopics=env.State.suggestedPickerSession;
+  click("data-picker-browse-topics");
+  assert.equal(ids().length,0);assert.doesNotMatch(current.innerHTML,/Verse Length/);
+  assert.equal((current.innerHTML.match(/data-picker-topic="/g)||[]).length,12);
+  for(const label of ["Salvation","Wisdom","God&#39;s Promises"]) assert.ok(current.innerHTML.includes(label));
+  assert.doesNotMatch(current.innerHTML,/Forgiveness &amp; Salvation|Making Wise Choices/);
+  for (const topic of meta.TOPICS) {
+    assert.ok(current.innerHTML.includes("verse_images/verse_picker_topics/"+topic.id+".png"));
+    assert.ok(current.innerHTML.includes('data-picker-topic="'+topic.id+'"'));
+  }
+  assert.match(current.innerHTML,/onerror="this.hidden=true"/);
+  assert.match(read("service-worker.js"),/await precacheVersePickerTopicArt\(cache\)/);
+  assert.match(read("service-worker.js"),/Promise\.allSettled\(TOPIC_ART_PATHS\.map/);
+  assert.match(current.innerHTML,/data-picker-topic="jesus" disabled/);
+  assert.equal(env.switchVersePickerTopicView("jesus",current,env.newVersePickerRouteSnapshot()),false);
+  assert.equal(env.switchVersePickerTopicView("unknown",current,env.newVersePickerRouteSnapshot()),false);
+  assert.equal(env.switchVersePickerTopicView("forgiveness_salvation",current,env.newVersePickerRouteSnapshot()),true);
+  assert.deepEqual(ids(),[other]);assert.match(current.innerHTML,/Verse Length/);
+  assert.match(current.innerHTML,/Salvation/);
+  click("data-home-pill");assert.equal(ids().length,0);
+  click("data-home-pill");assert.equal(ids().length,4);
+  assert.ok(env.State.suggestedPickerSession!==beforeTopics);
+  click("data-picker-explore-all");click("data-picker-browse-topics");
+  assert.equal(env.switchVersePickerTopicView("faith_trust",current,env.newVersePickerRouteSnapshot()),true);
+  assert.deepEqual(ids(),catalog.filter(x=>x.topics.includes("faith_trust")).map(x=>x.id));
+  click("data-home-pill");click("data-home-pill");
+  assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Back to suggested verses/);
+  click("data-home-pill");
   const profileSession=env.State.suggestedPickerSession;profile="third";env.render();
   assert.ok(env.State.suggestedPickerSession!==profileSession);
   const eligibleSession=env.State.suggestedPickerSession;learned.add(other);env.render();
@@ -278,6 +316,8 @@ function verifyStarterPack() {
   env.State.screen="picker";
   mission=null;search="?changeVerse=1";learned.add(other);env.render();
   assert.deepEqual(ids(),catalog.map(x=>x.id));assert.match(current.innerHTML,/Change Verse/);
+  assert.match(current.innerHTML,/Verse Length/);
+  assert.doesNotMatch(current.innerHTML,/Browse by Topic/);
   assert.match(current.innerHTML,/new-verse-card-learned/);
   search="";env.window.BibloZooVersePickerMetadata=undefined;env.render();
   assert.deepEqual(ids(),catalog.filter(x=>!learned.has(x.id)).map(x=>x.id));
@@ -316,6 +356,53 @@ function verifySuggestionBags() {
   }
 }
 verifySuggestionBags();
+function verifyPickerRoundTrip() {
+  const Screen={NEW_VERSE_PICKER:"picker",LEARN_INSTRUCTION:"instruction",LISTEN:"listen",TITLE:"home"};
+  const env={Screen,State:{learnInstructionKey:"listen",learnInstructionReturnScreen:"picker"}};
+  vm.createContext(env);
+  vm.runInContext(extract("isFirstLearnPickerRoundTrip"),env);
+  assert.equal(env.isFirstLearnPickerRoundTrip("picker","instruction"),true);
+  assert.equal(env.isFirstLearnPickerRoundTrip("instruction","picker"),true);
+  assert.equal(env.isFirstLearnPickerRoundTrip("instruction","listen"),false);
+  assert.equal(env.isFirstLearnPickerRoundTrip("picker","home"),false);
+  assert.equal(env.isFirstLearnPickerRoundTrip("home","picker"),false);
+  env.State.learnInstructionKey="meaning";
+  assert.equal(env.isFirstLearnPickerRoundTrip("instruction","picker"),false);
+  assert.match(extract("go"),/const preservePicker = isFirstLearnPickerRoundTrip\(from, nextScreen\)/);
+  assert.match(extract("go"),/nextScreen === Screen.NEW_VERSE_PICKER && !preservePicker/);
+  assert.match(extract("go"),/!preservePicker && \(from === Screen.NEW_VERSE_PICKER \|\| from === Screen.LEARN_INSTRUCTION\)/);
+  // Execute the actual before/after-render navigation blocks from go(), not
+  // an independent copy of the preservation logic.
+  const goSource=extract("go");
+  const before=goSource.slice(goSource.indexOf("const preservePicker ="),goSource.indexOf("// Leaving the parent-area"));
+  const after=goSource.slice(goSource.indexOf("// Render the outgoing slide before"),goSource.indexOf("if (nextScreen === Screen.VERSE_DETAIL)"));
+  assert.ok(before.includes("State.suggestedPickerSession = null"));
+  assert.ok(after.includes("State.suggestedPickerSession = null"));
+  vm.runInContext("this.navigate=(from,nextScreen)=>{"+before+after+"}",env);
+  env.State.learnInstructionKey="listen";
+  const batch={batch:["one","two","three","four"],bag:["five","six"]};
+  const topicView={key:"profile",page:"results",id:"faith_trust"};
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("picker","instruction");
+  assert.equal(env.State.suggestedPickerSession,batch);
+  assert.equal(env.State.versePickerTopicView,topicView);
+  env.State.learnInstructionReturnScreen=null; // Back clears the origin before go()
+  env.navigate("instruction","picker");
+  assert.equal(env.State.suggestedPickerSession,batch);
+  assert.equal(env.State.versePickerTopicView,topicView);
+  env.navigate("picker","home");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("instruction","listen");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("home","picker");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
+}
+verifyPickerRoundTrip();
 async function run() {
   // A non-starter is not selectable from the starter page, but is eligible
   // from Explore All; stale modal view changes cannot commit a selection.
