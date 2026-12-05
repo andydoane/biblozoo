@@ -1,6 +1,21 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — Verse picker discovery / onboarding roadmap (December 5, 2026 US Eastern)
+## CURRENT — VP01 verse picker content audit (December 5, 2026 US Eastern)
+
+Owner merged roadmap [#287](https://github.com/andydoane/biblozoo/pull/287) at `859daecfca31a237679c0a7466e4794ce0bedc35`; exact [post-merge CI #47532227481](https://github.com/andydoane/biblozoo/actions/runs/47532227481) SUCCESS. No open ios-prep PR at initial inspection. Owner explicitly authorized VP01 only. [Content audit / proposed 123-row master table](VP01-VERSE-PICKER-CONTENT-AUDIT.md) and [roadmap](VERSE-PICKER-PR-ROADMAP.md) are current.
+
+Read-only pinned-source audit: 124 unique catalog IDs and matching JSON filenames/internal IDs, 124 BSB entries; all actual stored text, Meaning and full reflection reviewed; 123 explicitly published, John 11:35 alone false; no missing/extra files or inaccessible entries. All six fixed starter IDs verified published/unique in owner order. Proposed 12-topic taxonomy retained, 259 memberships; 17/76/30 verses have one/two/three tags; zero orphans, 23/75/25 length tiers 1/2/3. Summary wording and memberships **proposed / owner approval pending**. Audit includes context-sensitive theology, excerpt and existing wording review notes; no source content corrected. Word counts computed from actual text during source retrieval, transcribed into review table; VP02 must verify exact source-to-table count/reference before writing metadata. No runtime/data/assets/cache/test changes; no local build/physical device test performed or required. Exact new PR-head CI pending. #286 hardware acceptance not reported here, no new owner device evidence.
+
+| Current work | Status | Next gate |
+| --- | --- | --- |
+| #287 roadmap | MERGED; exact post-merge CI SUCCESS | None |
+| VP01 content audit | Documentation-only review candidate | Owner approves/revises summaries and topics |
+| VP02–VP06 | PLANNED, no implementation | Separate owner request after VP01 approval/merge |
+| #286 Meaning narration | MERGED; baseline CI SUCCESS; hardware not reported here | Record actual owner report when provided |
+
+Preserve optional N7i preview owner separately from essential Meaning narration, tutorial/mission/selection/progress/backup/reward state, offline, privacy and release HOLD. Testing/audio docs unchanged because no runtime contract changed. **One next action:** review the VP01 master table; do not implement VP02 until owner approval and separate authorization.
+
+## HISTORICAL — Verse picker discovery / onboarding roadmap candidate (December 5, 2026 US Eastern; merged #287)
 
 **Verified stable ios-prep baseline:** `33c0432912b4d11550e980fabfe085d53b655c64`, merged [#286](https://github.com/andydoane/biblozoo/pull/286); exact [post-merge CI #47475597179](https://github.com/andydoane/biblozoo/actions/runs/47475597179) SUCCESS, no open ios-prep PR at inspection. #286 Meaning narration is **MERGED / automated checks passed / physical iPhone/iPad acceptance not reported here**; its candidate/pending-CI snapshot below is historical, not an open PR. No new owner device evidence supplied. Retain existing Meaning essential voice policy separately from optional picker previews.
 
