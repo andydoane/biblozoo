@@ -5446,14 +5446,21 @@ Game Mix Loading Screen
   justify-content: center;
 }
 
-.learn-coach-meaning-minimal {
+.learn-meaning-retry {
   flex: 0 0 auto;
-  min-height: 96px;
-  padding-top: 10px;
+  width: min(100%, 520px);
+  align-self: center;
+  text-align: center;
+  color: #ffffff;
 }
 
-.learn-coach-meaning-minimal .coach-actions {
-  justify-content: center;
+.learn-meaning-retry p {
+  margin: 0 0 4px;
+}
+
+.learn-meaning-retry button {
+  width: 100%;
+  min-height: 44px;
 }
 
 /* =========================

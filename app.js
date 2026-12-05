@@ -1124,6 +1124,13 @@ function openLearnMenu() {
       learnMenuNativeRecovery = learnAudioInterrupted;
     }
   }
+  // Meaning uses the same checkpointed menu behavior on native and Web.
+  if (State.screen === Screen.MEANING && State.meaningActivity) {
+    const before = learnAudioInterrupted || learnAudioResumeAttempt;
+    pauseLearnAudioForInterruption();
+    if (!before && isLearnAudioOverlayRecovery(learnAudioInterrupted))
+      learnMenuNativeRecovery = learnAudioInterrupted;
+  }
   // R04 follow-up: ordinary Learn Menu is a pause, not a UIKit departure.
   // Freeze the active Missing Words countdown/transition and original
   // animation frame without creating Welcome Back or consuming a word.
@@ -1159,8 +1166,8 @@ function closeLearnMenu() {
   // actually became inactive, hidden, muted, or another owner took over,
   // the shortcut is revoked and the normal manual recovery gate remains.
   if (menuRecovery && menuRecovery === learnAudioInterrupted &&
-      isNativeLearnListenMode() && !muted && !document.hidden &&
-      isLearnAudioOverlayRecovery(menuRecovery) &&
+      ((isNativeLearnListenMode() && !muted) || menuRecovery.mode === "meaning") &&
+      !document.hidden && isLearnAudioOverlayRecovery(menuRecovery) &&
       resumeInterruptedLearnAudio(true)) {
     return;
   }
@@ -1255,6 +1262,7 @@ function bindNativeLearnActivityLifecycle() {
       // during a speaking/gap timer, so only the ACTIVITY can catch this.
       if (event?.active !== false && event?.active !== true) return;
       const activeLearn =
+        (State.screen === Screen.MEANING && !!State.meaningActivity) ||
         (State.screen === Screen.CHUNKS &&
           (State.chunkRunning || State.chunkAutoStarting)) ||
         (State.screen === Screen.ECHO &&
@@ -1954,7 +1962,8 @@ function toggleMute() {
   if (muted) {
     // The existing mute control pauses audioEl. Also release a lesson that
     // would otherwise remain forever waiting for a now-impossible ended event.
-    pauseLearnAudioForInterruption();
+    // Meaning has its own essential narrator, independent of effect mute.
+    if (State.screen !== Screen.MEANING) pauseLearnAudioForInterruption();
     if (learnAudioInterrupted || learnShortInstructionNeedsRender) {
       learnShortInstructionNeedsRender = false;
       if (!document.hidden) render();
@@ -2351,7 +2360,7 @@ async function continueLearnInstruction() {
   }
 
   if (key === "meaning") {
-    go(Screen.MEANING);
+    goToMeaningAndStart(); // actual What It Means gesture
     return;
   }
 
@@ -9999,6 +10008,15 @@ function scheduleSmartLearnTextFit(root) {
 
 
 function clearLoadedVerseSelection() {
+  if (State.meaningActivity || learnAudioInterrupted?.mode === "meaning" ||
+      learnAudioResumeAttempt?.recovery?.mode === "meaning") {
+    cancelLearnAudio();
+    learnAudioInterrupted = null;
+    clearLearnAudioResumeTimers(learnAudioResumeAttempt);
+    learnAudioResumeAttempt = null;
+    learnAudioResumeError = "";
+    syncLearnAudioResumeOverlay();
+  }
   cfg = null;
   VERSE_ID = null;
   VERSE_TEXT = "";
@@ -10041,6 +10059,7 @@ async function loadVerse(verseId) {
     throw new Error("This verse is not available.");
   }
 
+  if (State.meaningActivity && VERSE_ID !== json.verseId) cancelLearnAudio();
   cfg = json;
   VERSE_ID = json.verseId;
   TRANSLATION = json.translation || "";
@@ -10459,6 +10478,9 @@ const State = {
   learnInstructionAudioStarted: false,
   listenInstructionDone: false,
   meaningInstructionDone: false,
+  meaningActivity: null,
+  meaningError: false,
+  meaningRetryPositionMs: 0,
   chunksIntroDone: false,
   chunksReplayPromptDone: false,
   echoIntroPromptDone: false,
@@ -12325,7 +12347,8 @@ function instructionAudioFile(key) {
 // changes the verse card's fit measurements or the bottom coach region.
 function isLearnAudioOverlayRecovery(recovery) {
   return !!recovery && recovery.screen === State.screen &&
-    ["listen", "chunk", "echo"].includes(recovery.mode);
+    (["listen", "chunk", "echo"].includes(recovery.mode) ||
+      (recovery.mode === "meaning" && meaningIdentityMatches(recovery)));
 }
 
 // Patch 72.1C: Learn keeps its original listen/chunk/echo recovery.
@@ -12340,6 +12363,7 @@ function beginLearnZooRecovery(info = {}) {
   const recovery = learnAudioInterrupted;
   if (!isLearnAudioOverlayRecovery(recovery)) return false;
   if (info?.plannedSurprise) {
+    if (recovery.mode === "meaning") return false;
     // Selected Break/Escape: verify ONLY the fixed BibloPet unlock cue
     // during Let's go. The original Listen / Chunks / Echo narration,
     // checkpoints and quiet-turn clocks stay frozen until LOCK GATE.
@@ -12600,10 +12624,11 @@ function resumeInterruptedLearnAudio(fromMenuClose = false, fromManualPause = fa
   // The genuine tap begins optional UI sound recovery and HTML narration.
   // An unrelated UI AudioContext must never veto successfully advancing
   // narration. Keep unlockAppAudio() best-effort and non-blocking.
-  if (muted) toggleMute();
+  if (muted && recovery.mode !== "meaning") toggleMute();
   // An iOS native-only Listen resume must not create or unlock Web sound.
   // Existing Web/PWA/Android HTML recovery keeps its previous UI primer.
-  if (window.BibloZooNativeLearnListen?.isAvailable?.() !== true) {
+  if (recovery.mode !== "meaning" &&
+      window.BibloZooNativeLearnListen?.isAvailable?.() !== true) {
     try { void Promise.resolve(unlockAppAudio()).catch(() => {}); }
     catch (_) { /* Optional UI effects may remain silent. */ }
   }
@@ -12613,7 +12638,9 @@ function resumeInterruptedLearnAudio(fromMenuClose = false, fromManualPause = fa
   learnAudioInterrupted = null;
   learnAudioResumeError = "";
 
-  if (recovery.mode === "listen") {
+  if (recovery.mode === "meaning") {
+    startMeaningFromGesture(recovery.positionMs || 0);
+  } else if (recovery.mode === "listen") {
     listenPlay(recovery.listenMode, recovery.positionMs || 0);
   } else if (recovery.mode === "chunk") {
     primeNativeLearnTracks(); // actual Welcome Back tap, not after slide
@@ -12629,7 +12656,7 @@ function resumeInterruptedLearnAudio(fromMenuClose = false, fromManualPause = fa
   // Only verified currentTime progress clears the gate; the watchdog keeps a
   // hung play() or frozen timeline retryable, without changing Learn progress.
   attempt.watchdog = setTimeout(() => failLearnAudioResumeAttempt(attempt),
-    isNativeLearnTracksMode() && ["chunk", "echo"].includes(recovery.mode)
+    isNativeLearnTracksMode() && ["chunk", "echo", "meaning"].includes(recovery.mode)
       ? 7500 : 3500);
   syncLearnAudioResumeOverlay();
   return true;
@@ -12686,6 +12713,8 @@ function pauseLearnAudioForInterruption() {
     // A second background event while restoration is pending cannot be
     // allowed to complete the old attempt after a later foreground return.
     const recovery = learnAudioResumeAttempt.recovery;
+    if (recovery.mode === "meaning" && State.meaningActivity)
+      recovery.positionMs = meaningPositionMs(State.meaningActivity);
     clearTimeout(learnAudioResumeAttempt.watchdog);
     learnAudioResumeAttempt = null;
     cancelLearnAudio();
@@ -12714,7 +12743,12 @@ function pauseLearnAudioForInterruption() {
   }
 
   let recovery = null;
-  if (screen === Screen.CHUNKS && (State.chunkRunning || State.chunkAutoStarting)) {
+  if (screen === Screen.MEANING && State.meaningActivity &&
+      meaningIdentityMatches(State.meaningActivity)) {
+    const activity = State.meaningActivity;
+    recovery = { screen, mode: "meaning", verseId: activity.verseId,
+      profileId: activity.profileId, positionMs: meaningPositionMs(activity) };
+  } else if (screen === Screen.CHUNKS && (State.chunkRunning || State.chunkAutoStarting)) {
     const checkpoint = isNativeLearnTracksMode() &&
       nativeLearnPartCheckpoint?.verseId === VERSE_ID &&
       nativeLearnPartCheckpoint.mode === "chunk" ? nativeLearnPartCheckpoint : null;
@@ -12790,6 +12824,11 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("pagehide", pauseLearnAudioForInterruption);
+window.addEventListener("blur", () => {
+  if (State.screen !== Screen.MEANING || !State.meaningActivity) return;
+  pauseLearnAudioForInterruption();
+  if (!document.hidden && learnAudioInterrupted) render();
+});
 window.addEventListener("pageshow", () => {
   if (!document.hidden && (learnAudioInterrupted || learnShortInstructionNeedsRender)) {
     learnShortInstructionNeedsRender = false;
@@ -13445,6 +13484,211 @@ function goToListenAndStart() {
 }
 
 
+// Meaning is a full spoken Learn activity. Request identity belongs to one
+// verse/profile/screen, never stored learning progress. Web uses a separate
+// request-owned element so stale media events cannot complete a replacement
+// lesson; native iOS never constructs that element.
+function meaningProfileId() {
+  return getProfileApi()?.getActiveProfileId?.() || "";
+}
+
+function meaningIdentityMatches(activity) {
+  return !!activity && activity.verseId === VERSE_ID &&
+    activity.profileId === meaningProfileId();
+}
+
+function meaningIsCurrent(activity) {
+  return State.meaningActivity === activity &&
+    State.screen === Screen.MEANING && meaningIdentityMatches(activity) &&
+    !document.hidden && !learnMenuOpen && !learnAudioInterrupted;
+}
+
+function meaningPositionMs(activity) {
+  if (!activity.player || activity.player.readyState < 1)
+    return activity.positionMs;
+  const time = Number(activity.player.currentTime);
+  return Number.isFinite(time) ? Math.max(0, Math.round(time * 1000)) : activity.positionMs;
+}
+
+function stopMeaningNarration() {
+  const activity = State.meaningActivity;
+  State.meaningActivity = null; // fence before stopping either owner
+  if (!activity) return;
+  clearTimeout(activity.watchdog);
+  if (activity.native) window.BibloZooNativeLearnTracks?.stop?.();
+  if (activity.player) {
+    try {
+      activity.player.pause();
+      activity.player.removeAttribute("src");
+      activity.player.load();
+    } catch (_) {}
+  }
+}
+
+function failMeaningNarration(activity) {
+  if (!meaningIsCurrent(activity)) return;
+  const positionMs = meaningPositionMs(activity);
+  if (learnAudioResumeAttempt?.recovery?.mode === "meaning") {
+    learnAudioResumeAttempt.recovery.positionMs = positionMs;
+    failLearnAudioResumeAttempt(learnAudioResumeAttempt);
+    return;
+  }
+  stopMeaningNarration();
+  State.meaningError = true;
+  State.meaningRetryPositionMs = positionMs;
+  render();
+}
+
+function armMeaningWatchdog(activity, ms) {
+  clearTimeout(activity.watchdog);
+  activity.watchdog = setTimeout(() => failMeaningNarration(activity), ms);
+}
+
+function noteMeaningProgress(activity, positionMs) {
+  if (!meaningIsCurrent(activity) || !Number.isFinite(positionMs) ||
+      positionMs <= activity.positionMs + 15) return;
+  activity.positionMs = positionMs;
+  armMeaningWatchdog(activity, 8000);
+  const attempt = learnAudioResumeAttempt;
+  if (attempt?.recovery?.mode === "meaning" &&
+      meaningIdentityMatches(attempt.recovery)) {
+    attempt.narrationVerified = true;
+    finishLearnAudioResumeAttempt(attempt);
+  }
+}
+
+function interruptMeaningNarration(activity, positionMs) {
+  // Native invalidation may arrive while WebKit is already hidden.
+  if (State.meaningActivity !== activity || !meaningIdentityMatches(activity) ||
+      State.screen !== Screen.MEANING) return;
+  if (Number.isFinite(positionMs))
+    activity.positionMs = Math.max(activity.positionMs, positionMs);
+  pauseLearnAudioForInterruption();
+  if (!document.hidden && learnAudioInterrupted) render();
+}
+
+function completeMeaningNarration(activity) {
+  if (!meaningIsCurrent(activity) || State.isSliding) return;
+  const attempt = learnAudioResumeAttempt;
+  if (attempt?.recovery?.mode === "meaning") {
+    attempt.narrationVerified = true;
+    finishLearnAudioResumeAttempt(attempt);
+  }
+  stopMeaningNarration();
+  State.meaningError = false;
+  State.meaningRetryPositionMs = 0;
+  // The matching current recording's genuine completion owns advancement.
+  startLearnInstruction("chunks1");
+}
+
+function createMeaningActivity(positionMs = 0) {
+  const native = isNativeLearnTracksMode() ||
+    (window.Capacitor?.isNativePlatform?.() === true &&
+      window.Capacitor?.getPlatform?.() === "ios");
+  const activity = { verseId: VERSE_ID, profileId: meaningProfileId(),
+    native, positionMs: Math.max(0, Math.round(Number(positionMs) || 0)),
+    player: null, started: false, watchdog: null };
+  State.meaningActivity = activity;
+  State.meaningError = false;
+  return activity;
+}
+
+function playMeaningNarration(activity, primed) {
+  if (!meaningIsCurrent(activity) || activity.started) return;
+  activity.started = true;
+  if (!/^[a-z0-9_]+$/.test(activity.verseId || "") ||
+      cfg?.published !== true || cfg.verseId !== activity.verseId) {
+    failMeaningNarration(activity);
+    return;
+  }
+  armMeaningWatchdog(activity, activity.native ? 15000 : 8000);
+  if (activity.native) {
+    if (!primed || !isNativeLearnTracksMode()) {
+      failMeaningNarration(activity);
+      return;
+    }
+    const id = "learn-meaning-" + activity.verseId;
+    Promise.resolve(window.BibloZooNativeLearnTracks.play(id, {
+      positionMs: activity.positionMs,
+      onProgress: progress => {
+        if (progress.soundId === id)
+          noteMeaningProgress(activity, progress.positionMs);
+      },
+      onInterrupted: progress => {
+        if (progress.soundId === id)
+          interruptMeaningNarration(activity, progress.positionMs);
+      }
+    })).then(result => {
+      if (!meaningIsCurrent(activity)) return;
+      if (result?.ended === true && result.soundId === id &&
+          result.reason === "native-ended") {
+        completeMeaningNarration(activity);
+      } else if (result?.reason === "interrupted") {
+        interruptMeaningNarration(activity, result.positionMs);
+      } else {
+        failMeaningNarration(activity);
+      }
+    }, () => failMeaningNarration(activity));
+    return;
+  }
+  try {
+    const player = new Audio();
+    activity.player = player;
+    player.preload = "auto";
+    player.muted = false; // essential voice, not optional effects
+    const resumeMs = activity.positionMs;
+    player.addEventListener("loadedmetadata", () => {
+      if (!meaningIsCurrent(activity) || player !== activity.player) return;
+      if (resumeMs > 0 && Number.isFinite(player.duration)) {
+        const target = Math.min(resumeMs / 1000, Math.max(0, player.duration - 0.25));
+        try {
+          player.currentTime = target;
+          activity.positionMs = Math.round(target * 1000);
+        } catch (_) { failMeaningNarration(activity); }
+      }
+    }, { once: true });
+    player.addEventListener("timeupdate", () => {
+      if (player !== activity.player || player.paused || player.seeking) return;
+      noteMeaningProgress(activity, Number(player.currentTime) * 1000);
+    });
+    player.addEventListener("ended", () => {
+      if (player === activity.player && player.ended &&
+          Number.isFinite(player.duration) && player.duration > 0)
+        completeMeaningNarration(activity);
+    }, { once: true });
+    player.addEventListener("error", () => failMeaningNarration(activity), { once: true });
+    player.src = AUDIO_DIR + activity.verseId + "_meaning.mp3";
+    Promise.resolve(player.play()).catch(() => failMeaningNarration(activity));
+  } catch (_) {
+    failMeaningNarration(activity);
+  }
+}
+
+function primeMeaningFromGesture() {
+  if (!isNativeLearnTracksMode()) return false;
+  bindNativeLearnActivityLifecycle();
+  return window.BibloZooNativeLearnTracks.primeFromGesture() === true;
+}
+
+function startMeaningFromGesture(positionMs = 0) {
+  if (State.screen !== Screen.MEANING || State.meaningActivity ||
+      document.hidden || learnMenuOpen || learnAudioInterrupted) return;
+  const primed = primeMeaningFromGesture();
+  const activity = createMeaningActivity(positionMs);
+  if (State.isSliding) runAfterSlide(() => playMeaningNarration(activity, primed));
+  else playMeaningNarration(activity, primed);
+  render();
+}
+
+function goToMeaningAndStart() {
+  if (State.isSliding || document.hidden || learnMenuOpen) return;
+  const primed = primeMeaningFromGesture(); // synchronous in real tap
+  go(Screen.MEANING);
+  if (State.screen !== Screen.MEANING) return;
+  const activity = createMeaningActivity();
+  runAfterSlide(() => playMeaningNarration(activity, primed));
+}
+
 function goToChunksAndStart() {
   bindNativeLearnActivityLifecycle();
   nativeLearnTrackError = "";
@@ -13976,6 +14220,9 @@ async function startEchoFlow() {
 let echoCancelToken = 0;
 
 function cancelLearnAudio() {
+  if (State.meaningActivity) stopMeaningNarration();
+  State.meaningError = false;
+  State.meaningRetryPositionMs = 0;
   echoCancelToken++;
   window.BibloZooNativeLearnListen?.stop?.();
   window.BibloZooNativeLearnTracks?.stop?.();
@@ -14361,7 +14608,7 @@ function renderNav() {
       else if (State.screen === Screen.PRACTICE_GATE) go(Screen.TITLE);
       else if (State.screen === Screen.LISTEN) go(Screen.LEARN_LEVEL);
       else if (State.screen === Screen.MEANING) go(Screen.LISTEN);
-      else if (State.screen === Screen.CHUNKS) go(Screen.MEANING);
+      else if (State.screen === Screen.CHUNKS) goToMeaningAndStart();
       else if (State.screen === Screen.ECHO) {
         if (State.learnStartScreen === Screen.ECHO) go(Screen.LEARN_LEVEL);
         else go(Screen.CHUNKS);
@@ -14417,17 +14664,8 @@ function renderNav() {
         resetLearn(false);
         go(Screen.LEARN_LEVEL);
       }
-      else if (State.screen === Screen.LISTEN) go(Screen.MEANING);
-      else if (State.screen === Screen.MEANING) {
-        if (!State.instructionPlaying) {
-          playInstruction("chunks1", {
-            doneFlag: "chunksIntroDone",
-            after: () => {
-              goToChunksAndStart();
-            }
-          });
-        }
-      }
+      else if (State.screen === Screen.LISTEN) goToMeaningAndStart();
+      else if (State.screen === Screen.MEANING) return; // narration owns advancement
       else if (State.screen === Screen.CHUNKS) {
         if (State.instructionPlaying) return;
         if (State.chunkPassCount >= 2) goToEchoAndStart();
@@ -23856,7 +24094,7 @@ function screenMeaning(idx) {
   inner.innerHTML = `
     <div class="learn-layout learn-screen learn-screen-meaning learn-layout-meaning">
       <div class="learn-ref learn-instruction-line">
-        ${learnInstructionLineHtml("Read what this verse means.")}
+        ${learnInstructionLineHtml("Listen to what this verse means.")}
       </div>
 
       <div class="learn-verse learn-stage learn-stage-card learn-stage-smart learn-verse-meaning">
@@ -23867,27 +24105,17 @@ function screenMeaning(idx) {
     })}
       </div>
 
-      <div class="learn-coach learn-bottom-zone learn-coach-meaning learn-coach-meaning-minimal">
-        <div class="coach-actions">
-          ${State.instructionPlaying
-      ? ``
-      : `
-                <button class="carousel-main no-zoom learn-bottom-action-btn learn-remove-action-btn" id="btnMeaningNext" style="max-width:520px;">
-                  Break It Down
-                </button>
-              `
-    }
-        </div>
-      </div>
+      ${State.meaningError ? `
+        <div class="learn-meaning-retry">
+          <p role="status" aria-live="polite">Sound isn't ready yet.</p>
+          <button type="button" id="btnMeaningRetry"
+            class="carousel-main no-zoom learn-bottom-action-btn">Try Again</button>
+        </div>` : ""}
     </div>
   `;
 
-  const btn = inner.querySelector("#btnMeaningNext");
-  if (btn) {
-    btn.onclick = () => {
-      startLearnInstruction("chunks1");
-    };
-  }
+  const retry = inner.querySelector("#btnMeaningRetry");
+  if (retry) retry.onclick = () => startMeaningFromGesture(State.meaningRetryPositionMs);
 
   scheduleSmartLearnTextFit(inner);
 

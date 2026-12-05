@@ -137,8 +137,11 @@
   async function play(soundId, { onProgress, onInterrupted,
     positionMs = 0 } = {}) {
     if (!isAvailable() || root.document?.hidden || typeof soundId !== "string" ||
-        !/^(learn-instruction-[a-z0-9_]+|learn-part-[a-z0-9_]+-[0-9]+|tutorial-page-[1-4]|flashcard-instruction-(no-help|first-letter|pictures|record|listen))$/.test(soundId))
+        !/^(learn-instruction-[a-z0-9_]+|learn-part-[a-z0-9_]+-[0-9]+|learn-meaning-[a-z0-9_]+|tutorial-page-[1-4]|flashcard-instruction-(no-help|first-letter|pictures|record|listen))$/.test(soundId))
       return { ended: false, reason: "invalid-source" };
+    // Meaning requires the preceding real navigation or recovery gesture.
+    if (soundId.startsWith("learn-meaning-") && !primed)
+      return { ended: false, reason: "gesture-required" };
     const bridge = api();
     if (typeof bridge?.prepareNarration !== "function" ||
         typeof bridge?.playNarration !== "function" ||
