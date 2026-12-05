@@ -2864,20 +2864,27 @@ function testDailyFeedAssetsArePrecachedWithoutRiskingShellInstall() {
 
 async function testDailyFeedPrecacheSurvivesIndividualFailures() {
   const sw = fs.readFileSync(path.join(rootDir, "service-worker.js"), "utf8");
+  const topicIds = require("../verse_games/shared/verse-picker-metadata.js").TOPICS.map(topic => topic.id);
+  const baseUrl = "https://example.org/biblozoo/";
+  const expectedTopicUrls = topicIds.map(id => baseUrl + "verse_images/verse_picker_topics/" + id + ".png");
+  const missingFeedUrl = baseUrl + "verse_images/daily_questions/dq_feed_bg_beach_phone.jpg";
 
-  async function simulateInstall(failOne) {
+  async function simulateInstall(failFeed, missingTopics = []) {
     const handlers = {};
     const cached = new Map();
+    const attempted = [];
     const warnings = [];
+    const missing = new Set(missingTopics);
     const cache = {
       async addAll(urls) {
         urls.forEach((url) => cached.set(url, "shell"));
       },
       async add(url) {
-        if (failOne && url.endsWith("dq_feed_bg_beach_phone.jpg")) {
+        attempted.push(url);
+        if ((failFeed && url === missingFeedUrl) || missing.has(url)) {
           throw new Error("optional image temporarily unavailable");
         }
-        cached.set(url, "feed");
+        cached.set(url, "optional");
       },
       async put(url) {
         cached.set(url, "verse");
@@ -2886,7 +2893,7 @@ async function testDailyFeedPrecacheSurvivesIndividualFailures() {
     const sandbox = {
       self: {
         location: {
-          href: "https://example.org/biblozoo/service-worker.js",
+          href: baseUrl + "service-worker.js",
           origin: "https://example.org"
         },
         addEventListener(type, handler) { handlers[type] = handler; }
@@ -2905,20 +2912,37 @@ async function testDailyFeedPrecacheSurvivesIndividualFailures() {
     vm.createContext(sandbox);
     vm.runInContext(sw, sandbox, { filename: "service-worker.js" });
 
+    const feedUrls = Array.from(vm.runInContext("FEED_ASSET_PATHS", sandbox), p => new URL(p, baseUrl).href);
+    assert.strictEqual(feedUrls.length, 49, "preserve the original Feeding inventory");
+    assert.strictEqual(expectedTopicUrls.length, 12, "all approved topic images");
+    assert.strictEqual(new Set([...feedUrls, ...expectedTopicUrls]).size, 61, "distinct optional asset groups");
+    assert.deepStrictEqual(Array.from(vm.runInContext("TOPIC_ART_PATHS", sandbox),
+      p => new URL(p, baseUrl).href), expectedTopicUrls, "precache follows stable topic IDs");
+
     let installing = null;
     handlers.install({ waitUntil(promise) { installing = promise; } });
     assert.ok(installing, "Service-worker install must call waitUntil");
     await installing;
-    assert.strictEqual(
-      [...cached.values()].filter((value) => value === "feed").length,
-      failOne ? 48 : 49
-    );
-    assert.ok(cached.has("https://example.org/biblozoo/daily_questions_feed_game.js"));
-    assert.strictEqual(warnings.length, failOne ? 1 : 0);
+
+    assert.deepStrictEqual(attempted.slice().sort(), [...feedUrls, ...expectedTopicUrls].sort(),
+      "each optional asset attempted exactly once");
+    for (const url of feedUrls) {
+      assert.strictEqual(cached.has(url), !(failFeed && url === missingFeedUrl), url);
+    }
+    for (const url of expectedTopicUrls) {
+      assert.strictEqual(cached.has(url), !missing.has(url), url);
+    }
+    assert.strictEqual(feedUrls.filter(url => cached.has(url)).length, failFeed ? 48 : 49);
+    assert.strictEqual(expectedTopicUrls.filter(url => cached.has(url)).length, 12 - missing.size);
+    assert.ok(cached.has(baseUrl + "daily_questions_feed_game.js"));
+    assert.strictEqual(warnings.length, failFeed ? 1 : 0);
   }
 
   await simulateInstall(false);
   await simulateInstall(true);
+  await simulateInstall(false, expectedTopicUrls.slice(0, 1));
+  await simulateInstall(false, expectedTopicUrls);
+  await simulateInstall(true, expectedTopicUrls);
 }
 
 function testStandardResultContract() {
