@@ -19,6 +19,9 @@ function block(start, end) {
 }
 const code = [
   block("function ensureLearnMenuOverlay()", "function getVerseIdFromUrl()"),
+  block("function isLearnAudioOverlayRecovery(", "// Patch 72.1C:"),
+  block("function meaningProfileId(", "function meaningIsCurrent("),
+  block("function meaningPositionMs(", "function stopMeaningNarration("),
   block("function syncLearnAudioResumeOverlay()", "function clearLearnAudioResumeTimers("),
   block("function finishLearnAudioResumeAttempt(", "function resumeInterruptedLearnAudio("),
   block("function resumeInterruptedLearnAudio(", 'document.addEventListener("visibilitychange", () => {')
@@ -29,7 +32,7 @@ assert(app.includes('window.addEventListener("pagehide", () => { learnMenuNative
 assert(app.includes('"biblozooAppLifecycle", event => {'));
 assert(app.includes("menuClose: fromMenuClose === true"));
 assert(app.includes("!learnAudioResumeAttempt?.menuClose"));
-assert(app.includes("if (window.BibloZooNativeLearnListen?.isAvailable?.() !== true) {\n    try { void Promise.resolve(unlockAppAudio())"));
+assert.match(app, /if \(recovery\.mode !== "meaning" &&\s*window\.BibloZooNativeLearnListen\?\.isAvailable\?\.\(\) !== true\) \{\s*try \{ void Promise\.resolve\(unlockAppAudio\(\)\)/);
 assert(nativeListen.includes('activateFromGesture({ purpose: "learn" })'));
 assert(nativeTracks.includes("primeFromGesture"));
 assert(swift.includes('subdirectory: "public/verse_audio"'));
@@ -72,7 +75,8 @@ function harness(mode = "listen", { native = true, muted = false } = {}) {
     chunkRunning:mode==="chunk",chunkAutoStarting:false,
     chunkAutoFallbackReady:false,chunkIndex:2,
     echoRunning:mode==="echo",echoAutoStarting:false,
-    echoAutoFallbackReady:false,echoIndex:3,instructionPlaying:false
+    echoAutoFallbackReady:false,echoIndex:3,instructionPlaying:false,
+    meaningActivity:mode==="meaning"?{verseId:"john_3_16",profileId:"p1",positionMs:2140}:null
   };
   const audioEl={paused:native,pause(){this.paused=true;calls.push(["html-pause"]);}};
   const context={
@@ -87,19 +91,21 @@ function harness(mode = "listen", { native = true, muted = false } = {}) {
     learnZooEscape:null,learnZooRecovery:null,learnZooHoldingForSurprise:false,
     isNativeLearnListenMode:()=>native,isNativeLearnTracksMode:()=>native,
     showDialog(){throw Error("unexpected modal");},closeDialog(){},dlgBtn(){return {};},
-    isLearnAudioOverlayRecovery(r) {
-      return !!r && r.screen===State.screen && ["listen","chunk","echo"].includes(r.mode);
-    },
+    getProfileApi:()=>({getActiveProfileId:()=>"p1"}),
     ensureLearnAudioResumeOverlay:()=>overlay,
     clearLearnAudioResumeTimers(){calls.push(["clear-timers"]);},
     cancelLearnAudio() {
       calls.push(["cancel"]);
       State.listenPlaying=false;State.chunkRunning=false;State.echoRunning=false;
-      State.audioMode=null;
+      State.audioMode=null;State.meaningActivity=null;
     },
     listenPlay(stage,position) {
       calls.push(["native-listen",stage,position]);
       context.learnAudioInterrupted=null;State.listenPlaying=true;
+    },
+    startMeaningFromGesture(positionMs){
+      calls.push(["meaning-start",positionMs]);
+      State.meaningActivity={verseId:"john_3_16",profileId:"p1",positionMs};
     },
     primeNativeLearnTracks(){calls.push(["native-prime"]);},
     startChunkFlow(){calls.push(["native-chunk"]);context.learnAudioInterrupted=null;return Promise.resolve();},
@@ -198,6 +204,37 @@ async function run(){
   const mute=harness("listen",{muted:true});
   mute.open();mute.close();
   assert.equal(num(mute,"native-listen"),0,"no automatic unmute on menu Close");
+
+  // Meaning is essential speech: Menu Close must resume the same
+  // checkpoint without unmuting optional effects or unlocking Web UI audio.
+  for (const native of [true,false]) {
+    const meaning=harness("meaning",{native,muted:true});
+    meaning.open();
+    assert.equal(meaning.current().interrupted.mode,"meaning");
+    assert.equal(meaning.current().interrupted.positionMs,2140);
+    assert.equal(meaning.current().menu,meaning.current().interrupted);
+    meaning.close();
+    assert.equal(meaning.current().attempt.menuClose,true);
+    assert.equal(meaning.overlay.hidden,true);
+    assert.equal(num(meaning,"toggle-mute"),0);
+    assert.equal(num(meaning,"web-unlock"),0);
+    assert.equal(num(meaning,"web-resume"),0);
+    assert.deepEqual(meaning.calls.find(x=>x[0]==="meaning-start"),["meaning-start",2140]);
+    const attempt=meaning.current().attempt;
+    assert.equal(attempt.narrationVerified,false);
+    attempt.narrationVerified=true;
+    meaning.finish(attempt);
+    assert.equal(meaning.current().attempt,null);
+    assert.equal(meaning.overlay.hidden,true);
+  }
+  const interruptedMeaning=harness("meaning",{muted:true});
+  interruptedMeaning.open();interruptedMeaning.os();interruptedMeaning.close();
+  assert.equal(num(interruptedMeaning,"meaning-start"),0);
+  assert.equal(interruptedMeaning.overlay.hidden,false);
+  const exitingMeaning=harness("meaning");
+  exitingMeaning.open();exitingMeaning.buttons.exit.onclick();
+  assert.equal(num(exitingMeaning,"meaning-start"),0);
+  assert.equal(num(exitingMeaning,"exit"),1);
 
   console.log("N7j PASS: real Learn menu + resume + overlay; native Listen/Chunks/Echo "+
     "restore on deliberate Close without Welcome Back, progress-only completion, "+
