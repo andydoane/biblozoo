@@ -1130,7 +1130,7 @@ function openLearnMenu() {
   pauseHideForMenu();
   learnMenuOpen = true;
   syncLearnAudioResumeOverlay();
-  learnMenuPausedAudio = !isNativeLearnListenMode() && !audioEl.paused;
+  learnMenuPausedAudio = !State.learnManualPause && !isNativeLearnListenMode() && !audioEl.paused;
 
   try {
     audioEl.pause();
@@ -1165,6 +1165,11 @@ function closeLearnMenu() {
     return;
   }
   syncLearnAudioResumeOverlay();
+
+  if (State.learnManualPause) {
+    learnMenuPausedAudio = false;
+    return;
+  }
 
   if (learnMenuPausedAudio) {
     learnMenuPausedAudio = false;
@@ -1304,7 +1309,7 @@ function nativeLearnQuietResumeProgress(mode, index, phase, remainingMs) {
       attempt.recovery.screen !== State.screen ||
       document.hidden || learnMenuOpen || muted) return;
   const initial = Number(attempt.recovery.quietRemainingMs);
-  if (!Number.isFinite(initial) || remainingMs > initial - 30) return;
+  if (!Number.isFinite(initial) || remainingMs > Math.max(0, initial - 30)) return;
   attempt.quietPhaseVerified = true; // UI clock, NOT native audio ended.
   finishLearnAudioResumeAttempt(attempt);
 }
@@ -9670,8 +9675,9 @@ function getChunkVisibleCount(learnParts) {
     return 0;
   }
 
-  if (State.chunkRunning) {
-    return Math.max(0, Math.min(count, State.chunkIndex + 1));
+  const paused = State.learnManualPause?.mode === "chunk" ? State.learnManualPause : null;
+  if (State.chunkRunning || paused) {
+    return Math.max(0, Math.min(count, (paused?.index ?? State.chunkIndex) + 1));
   }
 
   if (State.chunkPassCount > 0) {
@@ -9722,7 +9728,8 @@ function getEchoChunkStateClass(index) {
     return "is-future";
   }
 
-  if (!State.echoRunning && !State.echoDone) {
+  const paused = State.learnManualPause?.mode === "echo" ? State.learnManualPause : null;
+  if (!State.echoRunning && !State.echoDone && !paused) {
     return "is-future";
   }
 
@@ -9730,15 +9737,17 @@ function getEchoChunkStateClass(index) {
     return "is-completed";
   }
 
-  if (index < State.echoIndex) {
+  const activeIndex = paused?.index ?? State.echoIndex;
+  if (index < activeIndex) {
     return "is-completed";
   }
 
-  if (index > State.echoIndex) {
+  if (index > activeIndex) {
     return "is-future";
   }
 
-  return State.echoSpeaking ? "is-echoing" : "is-listening";
+  return (paused ? paused.quietPhase === "echo-repeat" : State.echoSpeaking)
+    ? "is-echoing" : "is-listening";
 }
 
 function learnEchoStageHtml(learnParts) {
@@ -10484,6 +10493,8 @@ const State = {
   listenAutoStarting: false,
   listenAutoFallbackReady: false,
 
+  learnManualPause: null,
+  learnWebPart: null,
   chunkDone: false,
   chunkRunning: false,
   chunkAutoStarting: false,
@@ -12564,6 +12575,7 @@ function finishLearnAudioResumeAttempt(attempt) {
   learnAudioResumeAttempt = null;
   learnAudioResumeError = "";
   syncLearnAudioResumeOverlay();
+  if (attempt.recovery.mode === "chunk" || attempt.recovery.mode === "echo") render();
 }
 
 function failLearnAudioResumeAttempt(attempt) {
@@ -12580,7 +12592,7 @@ function failLearnAudioResumeAttempt(attempt) {
   if (!document.hidden) render();
 }
 
-function resumeInterruptedLearnAudio(fromMenuClose = false) {
+function resumeInterruptedLearnAudio(fromMenuClose = false, fromManualPause = false) {
   const recovery = learnAudioInterrupted;
   if (document.hidden || learnMenuOpen || learnAudioResumeAttempt ||
       !isLearnAudioOverlayRecovery(recovery)) return false;
@@ -12596,7 +12608,7 @@ function resumeInterruptedLearnAudio(fromMenuClose = false) {
     catch (_) { /* Optional UI effects may remain silent. */ }
   }
   const attempt = { recovery, narrationVerified: false, progressTimer: null,
-    watchdog: null, menuClose: fromMenuClose === true };
+    watchdog: null, menuClose: fromMenuClose === true, manualPause: fromManualPause === true };
   learnAudioResumeAttempt = attempt;
   learnAudioInterrupted = null;
   learnAudioResumeError = "";
@@ -12623,7 +12635,43 @@ function resumeInterruptedLearnAudio(fromMenuClose = false) {
   return true;
 }
 
+// Intentional pause is transient activity state, not a Welcome Back or Zoo
+// recovery request. Capture through the existing owner before retiring it.
+function pauseLearnSequenceManually() {
+  if (State.learnManualPause || State.isSliding || document.hidden || learnMenuOpen ||
+      learnAudioInterrupted || learnAudioResumeAttempt) return false;
+  if (!((State.screen === Screen.CHUNKS && State.chunkRunning) ||
+        (State.screen === Screen.ECHO && State.echoRunning))) return false;
+  pauseLearnAudioForInterruption();
+  const recovery = learnAudioInterrupted;
+  if (!recovery || !["chunk", "echo"].includes(recovery.mode)) return false;
+  State.learnManualPause = { ...recovery, verseId: VERSE_ID };
+  learnAudioInterrupted = null;
+  learnAudioResumeError = "";
+  render();
+  return true;
+}
+
+function resumeLearnSequenceManually() {
+  const paused = State.learnManualPause;
+  if (!paused || paused.screen !== State.screen || paused.verseId !== VERSE_ID ||
+      State.isSliding || document.hidden || learnMenuOpen ||
+      learnAudioInterrupted || learnAudioResumeAttempt) return false;
+  State.learnManualPause = null;
+  learnAudioInterrupted = paused;
+  // Same verified playback path as Welcome Back, but no overlay on a normal
+  // manual resume. A real failure/interruption re-enters ordinary recovery.
+  if (!resumeInterruptedLearnAudio(true, true)) {
+    State.learnManualPause = paused;
+    learnAudioInterrupted = null;
+    return false;
+  }
+  render();
+  return true;
+}
+
 function pauseLearnAudioForInterruption() {
+  if (State.learnManualPause) return;
   // A second iOS task switch during a Zoo cue/pet/LOCK GATE invalidates
   // that sound attempt; never reuse the earlier AVAudioPlayer clock proof.
   if ((typeof learnZooCueVerified !== "undefined" && learnZooCueVerified) ||
@@ -12670,35 +12718,43 @@ function pauseLearnAudioForInterruption() {
     const checkpoint = isNativeLearnTracksMode() &&
       nativeLearnPartCheckpoint?.verseId === VERSE_ID &&
       nativeLearnPartCheckpoint.mode === "chunk" ? nativeLearnPartCheckpoint : null;
-    const quiet = isNativeLearnTracksMode() &&
+    const web = State.learnWebPart?.verseId === VERSE_ID &&
+      State.learnWebPart.mode === "chunk" && State.learnWebPart.src === audioEl.src
+      ? State.learnWebPart : null;
+    const quiet = (isNativeLearnTracksMode() || web) &&
       nativeLearnQuietCheckpoint?.verseId === VERSE_ID &&
       nativeLearnQuietCheckpoint.mode === "chunk" &&
       nativeLearnQuietCheckpoint.phase === "chunk-gap"
       ? nativeLearnQuietCheckpoint : null;
     recovery = {
       screen, mode: "chunk",
-      index: quiet?.index ?? checkpoint?.index ??
+      index: quiet?.index ?? checkpoint?.index ?? web?.index ??
         (State.chunkRunning ? State.chunkIndex : 0),
       ...(quiet ? { positionMs: 0, quietPhase: quiet.phase,
           quietRemainingMs: quiet.remainingMs } :
-        checkpoint ? { positionMs: checkpoint.positionMs } : {})
+        checkpoint ? { positionMs: checkpoint.positionMs } :
+        web ? { positionMs: Math.max(0, Math.round((Number(audioEl.currentTime) || 0) * 1000)) } : {})
     };
   } else if (screen === Screen.ECHO && (State.echoRunning || State.echoAutoStarting)) {
     const checkpoint = isNativeLearnTracksMode() &&
       nativeLearnPartCheckpoint?.verseId === VERSE_ID &&
       nativeLearnPartCheckpoint.mode === "echo" ? nativeLearnPartCheckpoint : null;
-    const quiet = isNativeLearnTracksMode() &&
+    const web = State.learnWebPart?.verseId === VERSE_ID &&
+      State.learnWebPart.mode === "echo" && State.learnWebPart.src === audioEl.src
+      ? State.learnWebPart : null;
+    const quiet = (isNativeLearnTracksMode() || web) &&
       nativeLearnQuietCheckpoint?.verseId === VERSE_ID &&
       nativeLearnQuietCheckpoint.mode === "echo" &&
       nativeLearnQuietCheckpoint.phase === "echo-repeat"
       ? nativeLearnQuietCheckpoint : null;
     recovery = {
       screen, mode: "echo",
-      index: quiet?.index ?? checkpoint?.index ??
+      index: quiet?.index ?? checkpoint?.index ?? web?.index ??
         (State.echoRunning ? State.echoIndex : 0),
       ...(quiet ? { positionMs: 0, quietPhase: quiet.phase,
           quietRemainingMs: quiet.remainingMs } :
-        checkpoint ? { positionMs: checkpoint.positionMs } : {})
+        checkpoint ? { positionMs: checkpoint.positionMs } :
+        web ? { positionMs: Math.max(0, Math.round((Number(audioEl.currentTime) || 0) * 1000)) } : {})
     };
   } else if (screen === Screen.LISTEN && (State.listenPlaying || State.listenAutoStarting)) {
     const checkpoint = isNativeLearnListenMode() &&
@@ -13718,7 +13774,7 @@ async function startFinalRecallFlow() {
 }
 
 async function startChunkFlow() {
-  if (State.chunkRunning || document.hidden) return;
+  if (State.chunkRunning || State.learnManualPause || document.hidden) return;
   bindNativeLearnActivityLifecycle();
   const recovery = learnAudioInterrupted?.mode === "chunk" &&
     learnAudioInterrupted.screen === Screen.CHUNKS
@@ -13766,9 +13822,12 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
       render();
       let d;
       const resumingGap = i === startIndex &&
-        resumeQuiet?.phase === "chunk-gap" && isNativeLearnTracksMode();
+        resumeQuiet?.phase === "chunk-gap";
 
       if (resumingGap) {
+        if (!isNativeLearnTracksMode()) State.learnWebPart = {
+          verseId: VERSE_ID, mode: "chunk", index: i, src: audioEl.src
+        };
         // The preceding chunk actually ended. Continue its quiet pause;
         // do not replay or skip a chunk merely because of an app switch.
       } else if (isNativeLearnTracksMode()) {
@@ -13785,6 +13844,7 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
             positionMs,
             onProgress: progress => nativeLearnTrackProgress("chunk", i, progress),
             onInterrupted: progress => {
+              if (my !== echoCancelToken || State.screen !== Screen.CHUNKS) return;
               nativeLearnPartCheckpoint = {
                 verseId: VERSE_ID, mode: "chunk", index: i,
                 positionMs: progress.positionMs || 0
@@ -13812,8 +13872,9 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
         }
       } else {
         setAudioSrc(file);
-        audioEl.currentTime = 0;
+        State.learnWebPart = { verseId: VERSE_ID, mode: "chunk", index: i, src: audioEl.src };
         try {
+          audioEl.currentTime = i === startIndex ? Math.max(0, resumePositionMs / 1000) : 0;
           await safePlay();
         } catch (e) {
           if (my !== echoCancelToken || document.hidden) return;
@@ -13830,17 +13891,24 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
           };
           return;
         }
-        d = await waitForDuration();
+        // Ended is genuine completion; no metadata wait may leak across
+        // cancellation. Use the established fallback if duration is unknown.
+        d = Number(audioEl.duration);
+        const attempt = learnAudioResumeAttempt;
+        if (attempt?.recovery?.mode === "chunk" && !attempt.narrationVerified) {
+          attempt.narrationVerified = true;
+          finishLearnAudioResumeAttempt(attempt);
+        }
       }
       const pauseMs = resumingGap
         ? Math.max(75, Number(resumeQuiet.remainingMs) || 0)
         : (isFinite(d) && d > 0) ? Math.max(500, d * 0.35 * 1000) : 700;
-      if (isNativeLearnTracksMode()) nativeLearnQuietCheckpoint = {
+      // Track quiet phases on Web as well as iOS; no active player is needed.
+      nativeLearnQuietCheckpoint = {
         verseId: VERSE_ID, mode: "chunk", phase: "chunk-gap",
         index: i, remainingMs: pauseMs
       };
       const elapsed = await waitForPausableDelay(pauseMs, my, remaining => {
-        if (!isNativeLearnTracksMode()) return;
         if (nativeLearnQuietCheckpoint?.mode === "chunk" &&
             nativeLearnQuietCheckpoint.index === i)
           nativeLearnQuietCheckpoint.remainingMs = remaining;
@@ -13856,6 +13924,7 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
     State.audioMode = null;
     nativeLearnTrackError = "";
     nativeLearnPartCheckpoint = null;
+    State.learnWebPart = null;
     State.chunkDone = true;
     State.chunkPassCount = Math.min(2, State.chunkPassCount + 1);
     completed = true;
@@ -13879,7 +13948,7 @@ async function runChunkSequence(startIndex = 0, resumePositionMs = 0,
 }
 
 async function startEchoFlow() {
-  if (State.echoRunning || document.hidden) return;
+  if (State.echoRunning || State.learnManualPause || document.hidden) return;
   bindNativeLearnActivityLifecycle();
   const recovery = learnAudioInterrupted?.mode === "echo" &&
     learnAudioInterrupted.screen === Screen.ECHO
@@ -13922,6 +13991,8 @@ function cancelLearnAudio() {
   State.chunkRunning = false;
   State.echoRunning = false;
   State.echoSpeaking = false;
+  State.learnManualPause = null;
+  State.learnWebPart = null;
   nativeLearnQuietCheckpoint = null;
 }
 
@@ -13935,11 +14006,8 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
   State.echoIndex = startIndex;
   State.audioMode = "echo";
 
-  if (document.querySelector(".learn-screen-echo #btnEcho")) {
-    render();
-  } else {
-    updateEchoStageState();
-  }
+  // The header changes from instructions to Pause even on auto-start.
+  render();
 
   try {
     const learnParts = getLearnAudioParts();
@@ -13954,9 +14022,12 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
       updateEchoStageState();
       let d;
       const resumingRepeat = i === startIndex &&
-        resumeQuiet?.phase === "echo-repeat" && isNativeLearnTracksMode();
+        resumeQuiet?.phase === "echo-repeat";
 
       if (resumingRepeat) {
+        if (!isNativeLearnTracksMode()) State.learnWebPart = {
+          verseId: VERSE_ID, mode: "echo", index: i, src: audioEl.src
+        };
         // Yellow text = the child speaking; there is no AVAudioPlayer to
         // resume. Restore the SAME remaining turn, without re-playing audio.
       } else if (isNativeLearnTracksMode()) {
@@ -13973,6 +14044,7 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
             positionMs,
             onProgress: progress => nativeLearnTrackProgress("echo", i, progress),
             onInterrupted: progress => {
+              if (my !== echoCancelToken || State.screen !== Screen.ECHO) return;
               nativeLearnPartCheckpoint = {
                 verseId: VERSE_ID, mode: "echo", index: i,
                 positionMs: progress.positionMs || 0
@@ -13998,8 +14070,9 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
         }
       } else {
         setAudioSrc(file);
-        audioEl.currentTime = 0;
+        State.learnWebPart = { verseId: VERSE_ID, mode: "echo", index: i, src: audioEl.src };
         try {
+          audioEl.currentTime = i === startIndex ? Math.max(0, resumePositionMs / 1000) : 0;
           await safePlay();
         } catch (e) {
           if (my !== echoCancelToken || document.hidden) return;
@@ -14012,7 +14085,14 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
           learnAudioInterrupted = { screen: Screen.ECHO, mode: "echo", index: i };
           return;
         }
-        d = await waitForDuration();
+        // Ended is genuine completion; no metadata wait may leak across
+        // cancellation. Use the established fallback if duration is unknown.
+        d = Number(audioEl.duration);
+        const attempt = learnAudioResumeAttempt;
+        if (attempt?.recovery?.mode === "echo" && !attempt.narrationVerified) {
+          attempt.narrationVerified = true;
+          finishLearnAudioResumeAttempt(attempt);
+        }
       }
 
       State.echoSpeaking = true;
@@ -14022,12 +14102,12 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
       const repeatMs = resumingRepeat
         ? Math.max(75, Number(resumeQuiet.remainingMs) || 0)
         : (isFinite(d) && d > 0) ? (d * 1.25 * 1000) : 2000;
-      if (isNativeLearnTracksMode()) nativeLearnQuietCheckpoint = {
+      // Track quiet phases on Web as well as iOS; no active player is needed.
+      nativeLearnQuietCheckpoint = {
         verseId: VERSE_ID, mode: "echo", phase: "echo-repeat",
         index: i, remainingMs: repeatMs
       };
       const elapsed = await waitForPausableDelay(repeatMs, my, remaining => {
-        if (!isNativeLearnTracksMode()) return;
         if (nativeLearnQuietCheckpoint?.mode === "echo" &&
             nativeLearnQuietCheckpoint.index === i)
           nativeLearnQuietCheckpoint.remainingMs = remaining;
@@ -14047,6 +14127,7 @@ async function runEchoSequence(startIndex = 0, resumePositionMs = 0,
 
     nativeLearnTrackError = "";
     nativeLearnPartCheckpoint = null;
+    State.learnWebPart = null;
     State.echoDone = true;
     State.echoRunning = false;
     State.echoSpeaking = false;
@@ -20046,8 +20127,7 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           </p>
         </div>
 
-        <div class="todo-tutorial-actions todo-tutorial-replay-row">
-          ${renderZooTodoTutorialReplay(1)}
+        <div class="todo-tutorial-actions">
           <button
             class="todo-tutorial-next-btn no-zoom"
             type="button"
@@ -20055,6 +20135,9 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           >
             Next
           </button>
+        </div>
+        <div class="todo-tutorial-actions todo-tutorial-replay-standalone">
+          ${renderZooTodoTutorialReplay(1)}
         </div>
       </div>
     `;
@@ -20075,8 +20158,7 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           </ol>
         </div>
 
-        <div class="todo-tutorial-actions todo-tutorial-replay-row">
-          ${renderZooTodoTutorialReplay(2)}
+        <div class="todo-tutorial-actions">
           <button
             class="todo-tutorial-next-btn no-zoom"
             type="button"
@@ -20084,6 +20166,9 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           >
             Next
           </button>
+        </div>
+        <div class="todo-tutorial-actions todo-tutorial-replay-standalone">
+          ${renderZooTodoTutorialReplay(2)}
         </div>
       </div>
     `;
@@ -23809,6 +23894,30 @@ function screenMeaning(idx) {
   return makeSlide({ idx, bg: "var(--purple)", navHidden: true, inner });
 }
 
+function learnSequenceHeaderHtml(mode, instruction) {
+  const screen = mode === "chunk" ? Screen.CHUNKS : Screen.ECHO;
+  const paused = State.learnManualPause?.mode === mode;
+  const running = mode === "chunk" ? State.chunkRunning : State.echoRunning;
+  const verifying = learnAudioResumeAttempt?.recovery?.mode === mode;
+  if (State.screen !== screen || (!paused && !running && !verifying) ||
+      (learnAudioInterrupted && !verifying)) return learnInstructionLineHtml(instruction);
+  const resume = paused || (verifying && learnAudioResumeAttempt.manualPause);
+  return `<button type="button" class="carousel-main learn-sequence-control no-zoom${resume && !verifying ? " learn-sequence-resume" : ""}"
+    data-learn-sequence-toggle aria-label="${resume ? "Resume" : "Pause"}"${verifying ? " disabled" : ""}>
+    <span class="learn-sequence-symbol ${resume ? "is-resume" : "is-pause"}" aria-hidden="true"></span>
+    <span>${resume ? "Resume" : "Pause"}</span>
+  </button>`;
+}
+
+function bindLearnSequenceControl(root) {
+  const button = root.querySelector("[data-learn-sequence-toggle]");
+  if (button) button.onclick = event => {
+    event.stopPropagation();
+    if (State.learnManualPause) resumeLearnSequenceManually();
+    else pauseLearnSequenceManually();
+  };
+}
+
 function screenChunks(idx) {
   const inner = document.createElement("div");
   inner.style.display = "flex";
@@ -23827,6 +23936,7 @@ function screenChunks(idx) {
 
   const showChunkAction = !(
     isChunkSlideExiting ||
+    State.learnManualPause?.mode === "chunk" ||
     State.chunkRunning ||
     isLearnAudioOverlayRecovery(learnAudioInterrupted) ||
     !!learnAudioResumeAttempt?.recovery &&
@@ -23855,7 +23965,7 @@ function screenChunks(idx) {
   inner.innerHTML = `
     <div class="learn-layout learn-screen learn-screen-chunks learn-layout-coach-centered${showChunkAction ? "" : " learn-screen-stage-expanded"}">
       <div class="learn-ref learn-instruction-line">
-        ${learnInstructionLineHtml("Listen for each chunk.")}
+        ${learnSequenceHeaderHtml("chunk", "Listen for each chunk.")}
       </div>
 
       <div class="learn-verse learn-stage learn-stage-card learn-chunk-stage-card ${getVerseFitClass(VERSE_TEXT)}">
@@ -23866,6 +23976,7 @@ function screenChunks(idx) {
     </div>
   `;
 
+  bindLearnSequenceControl(inner);
   const btn = inner.querySelector("#btnChunks");
   if (btn) {
     btn.onclick = async () => {
@@ -23895,6 +24006,7 @@ function screenEcho(idx) {
 
   const showEchoAction = !(
     isEchoSlideExiting ||
+    State.learnManualPause?.mode === "echo" ||
     State.echoRunning ||
     isLearnAudioOverlayRecovery(learnAudioInterrupted) ||
     !!learnAudioResumeAttempt?.recovery &&
@@ -23923,7 +24035,7 @@ function screenEcho(idx) {
   inner.innerHTML = `
     <div class="learn-layout learn-screen learn-screen-echo learn-layout-coach-centered${showEchoAction ? "" : " learn-screen-stage-expanded"}">
       <div class="learn-ref learn-instruction-line">
-        ${learnInstructionLineHtml("Echo each chunk after it turns yellow.")}
+        ${learnSequenceHeaderHtml("echo", "Echo each chunk after it turns yellow.")}
       </div>
 
       <div class="learn-verse learn-stage learn-stage-card learn-echo-stage-card ${getVerseFitClass(VERSE_TEXT)}">
@@ -23934,6 +24046,7 @@ function screenEcho(idx) {
     </div>
   `;
 
+  bindLearnSequenceControl(inner);
   const btn = inner.querySelector("#btnEcho");
   if (btn) {
     btn.onclick = async () => {

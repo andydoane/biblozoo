@@ -113,10 +113,11 @@ function testOnboardingVisualContracts() {
   }
   for (const n of [1,2]) {
     const html=t.pageHtml(n);
-    ok(/class="todo-tutorial-actions todo-tutorial-replay-row"/.test(html),
-      "page "+n+" keeps speaker beside Next");
-    ok(html.indexOf('data-tutorial-replay="'+n+'"')<html.indexOf('data-tutorial-next='),
-      "speaker remains left of Next");
+    ok(/<\/div>\s*<div class="todo-tutorial-actions todo-tutorial-replay-standalone">/.test(html),
+      "page "+n+" speaker has separate centered row");
+    ok(html.indexOf('data-tutorial-replay="'+n+'"')>html.indexOf('data-tutorial-next='),
+      "speaker follows Next");
+    ok(!html.includes("todo-tutorial-replay-row"),"no shared action row");
   }
   const nav=vm.runInNewContext(
     snippet("const SVG_HOME = ", "const SVG_FORWARD = ")+
