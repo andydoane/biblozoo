@@ -44,6 +44,8 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
     dataset: { newVersePreviewId: id, versePreviewRef: id },
     classes: new Map(),
     attrs: new Map(),
+    label: {textContent: "Listen to the Verse"},
+    querySelector(selector) { return selector === "[data-picker-audio-label]" ? this.label : null; },
     classList: { toggle(name, on) { this.parent.classes.set(name, on); } },
     setAttribute(name, value) { this.attrs.set(name, value); }
   }));
@@ -61,9 +63,11 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
   let callback = null;
   let resolveStart = null;
   const audioSources = [];
+  const audioInstances = [];
   class WebAudio {
     constructor(src) {
       audioSources.push(src);
+      audioInstances.push(this);
       if (native) throw Error("Native picker illegally created HTML Audio");
       this.currentTime = 0;
       this.listeners = new Map();
@@ -118,7 +122,7 @@ function makeHarness({ native = true, ready = true, mute = false } = {}) {
     for (const fn of handlers[where].get(name) || []) fn();
   };
   return {
-    win, doc, state, dialogs, calls, buttons, audioSources, context,
+    win, doc, state, dialogs, calls, buttons, audioSources, audioInstances, context,
     toggle: id => { setSession(id); win.__test.toggleNewVersePickerPreviewAudio(id); },
     notice,
     stop: () => win.__test.stopNewVersePickerPreviewAudio(),
@@ -136,6 +140,12 @@ async function run() {
   assert.deepEqual(Array.from(h.calls[0]), ["native-start", "john_3_16", "verse"],
     "real Play tap calls native full-verse owner");
   assert.equal(h.selected("john_3_16").attrs.get("aria-pressed"), "true");
+  assert.equal(h.selected("john_3_16").label.textContent, "Stop");
+  // Re-rendered Reading/Info controls must derive the label from the same request.
+  h.selected("john_3_16").label.textContent = "Listen to the Verse";
+  h.win.__test.updateNewVersePickerAudioButtons();
+  assert.equal(h.selected("john_3_16").label.textContent, "Stop");
+  assert.equal(h.calls.filter(x => x[0] === "native-start").length, 1);
   assert.equal(h.selected("psalm_23_4").attrs.get("aria-pressed"), "false");
   assert.equal(h.audioSources.length, 0, "native branch never creates HTML Audio");
   h.nativeEvent({ kind: "completed", stage: "reference" });
@@ -144,6 +154,7 @@ async function run() {
   h.nativeEvent({ kind: "completed", stage: "verse" });
   assert.equal(h.selected("john_3_16").attrs.get("aria-pressed"), "false",
     "only real native verse completion clears Stop button");
+  assert.equal(h.selected("john_3_16").label.textContent, "Listen to the Verse");
   h.resolveNative({ ready: true });
   await flush();
   assert.equal(h.dialogs.length, 0);
@@ -224,8 +235,17 @@ async function run() {
     "Web/PWA preview retains original full-verse URL");
   assert.equal(browser.calls.length, 0, "Web/PWA never calls native");
   assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "true");
-  browser.stop();
+  browser.audioInstances[0].emit("ended");
   assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "false");
+  assert.equal(browser.selected("john_3_16").label.textContent, "Listen to the Verse");
+  browser.toggle("john_3_16");
+  browser.audioInstances[1].emit("error");
+  assert(browser.notice().includes("couldn't play"));
+  assert.equal(browser.selected("john_3_16").attrs.get("aria-pressed"), "false");
+  browser.toggle("john_3_16");
+  browser.stop();
+  browser.audioInstances[2].emit("error");
+  assert.equal(browser.notice(), "", "stale browser error after stop is ignored");
 
   console.log("N7i PASS: real picker native verse-only gesture, Stop/replay/card " +
     "switch/true end, native failure, mute, hidden/pagehide, stale callbacks, " +

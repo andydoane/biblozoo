@@ -8877,6 +8877,25 @@ button *,
 #overlay.vp03-picker-overlay .vp03-listen {
   background: #333333;
   color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+#overlay.vp03-picker-overlay .vp03-listen::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  border-left: 12px solid currentColor;
+}
+#overlay.vp03-picker-overlay .vp03-listen.is-playing::before {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 2px;
+  background: currentColor;
 }
 #overlay.vp03-picker-overlay .vp03-read {
   background: transparent;

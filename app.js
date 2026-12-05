@@ -771,9 +771,9 @@ function showDialog({
 }
 
 function closeDialog() {
-  if (typeof releaseNewVersePickerInfo === "function") releaseNewVersePickerInfo();
   stopDailyQuestionPreviewAudio();
   overlay.classList.remove("show");
+  if (typeof releaseNewVersePickerInfo === "function") releaseNewVersePickerInfo();
   dlgActions.classList.remove(
     "pet-name-dialog-actions",
     "import-dialog-actions",
@@ -21545,7 +21545,7 @@ function newVersePickerLengthHtml(item) {
   const inactive = window.BibloZooVersePickerMetadata.INACTIVE_BAR_COLOR;
   const bars = [1, 2, 3].map(n => '<span style="background:' +
     (n <= length.tier ? length.color : inactive) + '"></span>').join("");
-  return '<div class="vp03-length" aria-label="' + length.wordCount +
+  return '<div class="vp03-length" role="img" aria-label="' + length.wordCount +
     ' words, length ' + length.tier + ' of 3"><span class="vp03-bars" aria-hidden="true">' +
     bars + '</span><span aria-hidden="true">' + length.wordCount + ' words</span></div>';
 }
