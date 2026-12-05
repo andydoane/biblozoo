@@ -1719,21 +1719,6 @@ Zoo To-Do Clipboard Prototype
   cursor: pointer;
 }
 
-.todo-tutorial-replay-row {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  gap: clamp(8px, 2vw, 14px);
-  min-width: 0;
-}
-
-.todo-tutorial-replay-row > .todo-tutorial-next-btn:not(.todo-tutorial-replay-btn) {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 260px;
-  padding-inline: clamp(12px, 4vw, 32px);
-}
-
 .todo-tutorial-next-btn.todo-tutorial-replay-btn {
   display: inline-flex;
   align-items: center;
@@ -4277,6 +4262,41 @@ Game Mix Loading Screen
   flex: 0 0 auto;
   min-height: clamp(38px, 7vh, 64px);
   padding: 0;
+}
+
+.learn-layout.learn-screen .learn-sequence-control {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(100%, 200px);
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  background: #ffc751;
+  color: #333333;
+  font-size: clamp(20px, 4.8vw, 32px);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.learn-sequence-control:disabled { cursor: default; }
+.learn-sequence-symbol { display: inline-block; flex: 0 0 12px; height: 14px; }
+.learn-sequence-symbol.is-pause {
+  box-sizing: border-box;
+  border-left: 4px solid currentColor;
+  border-right: 4px solid currentColor;
+}
+.learn-sequence-symbol.is-resume {
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.learn-sequence-resume {
+  animation: instructionTapWiggle 2400ms ease-in-out 1200ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .learn-sequence-resume { animation: none; }
 }
 
 .learn-layout.learn-screen .learn-stage {
