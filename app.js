@@ -935,8 +935,14 @@ function bindHomePill(rootEl) {
     State.pendingPetUnlockVerseId = null;
     State.activeTodo = null;
     State.todoInfoPage = "";
+    State.todoTutorialReviewPage = 0;
+    State.todoTutorialReplayPage = 0;
     go(Screen.TITLE);
   };
+}
+
+function tutorialBackPillHtml(label, picker = false) {
+  return `<button class="screen-home-pill todo-tutorial-back-pill no-zoom" ${picker ? "data-home-pill" : "data-tutorial-back"} type="button" aria-label="${escapeHtml(label)}">◀</button>`;
 }
 
 function bindNewVersePickerHomePill(rootEl) {
@@ -963,7 +969,12 @@ function bindNewVersePickerHomePill(rootEl) {
     }
 
     if (isTutorialActive()) {
+      if (State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding) return;
+      stopNewVersePickerPreviewAudio();
+      primeZooTodoTutorialNativeAudioFromGesture();
       State.todoTutorialPage = 3;
+      State.todoTutorialReviewPage = 0;
+      State.todoTutorialReplayPage = 3;
       State.todoTutorialJustFinishedLearn = false;
       go(Screen.TODO_DEV);
       return;
@@ -10455,6 +10466,8 @@ const State = {
   dailyHomeOfferGreetingKey: "",
   dailyHomeOfferGreeting: "",
   todoTutorialPage: 1,
+  todoTutorialReviewPage: 0,
+  todoTutorialReplayPage: 0,
   todoTutorialJustFinishedLearn: false,
   tutorialPracticeMode: false,
   todoInfoPage: "",
@@ -15159,6 +15172,10 @@ function clearTransientStateForProfileActivation() {
   State.activeTodo = null;
   State.pendingZooTodoGameId = "";
   State.todoTutorialPage = 1;
+  State.todoTutorialReviewPage = 0;
+  State.todoTutorialReplayPage = 0;
+  zooTodoTutorialAutoAttempted.clear();
+  zooTodoTutorialNeedsRetry.clear();
   State.dailySnackSession = null;
   State.dailyNewPetMissionContext = null;
   clearDailyHomeOfferPresentation();
@@ -19893,6 +19910,11 @@ function getZooTodoTutorialPageNumber() {
     return 4;
   }
 
+  // Back navigation is transient UI, not a rollback of saved learning.
+  if (State.todoTutorialReviewPage === 1 || State.todoTutorialReviewPage === 2) {
+    return State.todoTutorialReviewPage;
+  }
+
   if (
     tutorial.step === TUTORIAL_STEPS.CHOOSE_VERSE ||
     tutorial.step === TUTORIAL_STEPS.LEARN_IN_PROGRESS
@@ -19950,13 +19972,19 @@ const zooTodoTutorialAutoAttempted = new Set();
 const zooTodoTutorialNeedsRetry = new Set();
 
 function primeZooTodoTutorialNativeAudioFromGesture() {
-  // Only explicit existing Create/Choose Zookeeper/Next/Practice-time taps
-  // may reclaim AVAudioSession. Preparing the next tutorial page in the same
-  // gesture preserves ios-prep's AUTOMATIC page narration; no new button.
+  // Explicit Create/Choose Zookeeper/Next/Back/Replay/Practice-time taps
+  // may prime AVAudioSession. Never reclaim it on a passive foreground return.
   if (window.BibloZooNativeOnlyOutput?.enabled === true &&
       isNativeLearnTracksMode() && !muted && !document.hidden) {
     window.BibloZooNativeLearnTracks.primeFromGesture();
   }
+}
+
+function renderZooTodoTutorialReplay(pageNumber) {
+  return `<button type="button" class="todo-tutorial-next-btn todo-tutorial-replay-btn no-zoom"
+    data-tutorial-replay="${pageNumber}" aria-label="Replay instructions">
+    <img src="${IMG_DIR}tutorial_replay_speaker.png" alt="" draggable="false">
+  </button>`;
 }
 
 function renderZooTodoTutorialAudioRetry(pageNumber) {
@@ -20018,8 +20046,8 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           </p>
         </div>
 
-        ${renderZooTodoTutorialAudioRetry(1)}
-        <div class="todo-tutorial-actions">
+        <div class="todo-tutorial-actions todo-tutorial-replay-row">
+          ${renderZooTodoTutorialReplay(1)}
           <button
             class="todo-tutorial-next-btn no-zoom"
             type="button"
@@ -20047,8 +20075,8 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           </ol>
         </div>
 
-        ${renderZooTodoTutorialAudioRetry(2)}
-        <div class="todo-tutorial-actions">
+        <div class="todo-tutorial-actions todo-tutorial-replay-row">
+          ${renderZooTodoTutorialReplay(2)}
           <button
             class="todo-tutorial-next-btn no-zoom"
             type="button"
@@ -20081,14 +20109,16 @@ function renderZooTodoTutorialHtml(pageOverride = null, options = {}) {
           </p>
         </div>
 
-        ${renderZooTodoTutorialAudioRetry(3)}
         <div class="todo-tutorial-mission-list">
+          <div class="todo-tutorial-replay-row todo-tutorial-learn-row">
+            ${renderZooTodoTutorialReplay(3)}
           ${renderZooTodoTutorialMissionRow({
         action: "learn-new-verse",
         image: `${IMG_DIR}clipboard_bible.png`,
         text: isReturning ? "Continue Learning" : "Learn a New Verse",
         iconColor: "#40b9c5"
       })}
+          </div>
 
           ${isReturning
         ? renderZooTodoTutorialMissionRow({
@@ -20157,9 +20187,9 @@ function playZooTodoTutorialPageAudio(pageNumber, { explicit = false } = {}) {
   const src = TUTORIAL_PAGE_AUDIO[pageNumber];
   if (!src || State.screen !== Screen.TODO_DEV ||
       getZooTodoTutorialPageNumber() !== pageNumber ||
-      hasPlayedZooTodoTutorialPageAudio(pageNumber)) return;
+      (!explicit && hasPlayedZooTodoTutorialPageAudio(pageNumber))) return;
 
-  if (zooTodoTutorialAudioAttempt?.pageNumber === pageNumber) return;
+  if (!explicit && zooTodoTutorialAudioAttempt?.pageNumber === pageNumber) return;
   if (!explicit && zooTodoTutorialAutoAttempted.has(pageNumber)) return;
   zooTodoTutorialAutoAttempted.add(pageNumber);
 
@@ -20223,7 +20253,7 @@ function playZooTodoTutorialPageAudio(pageNumber, { explicit = false } = {}) {
         getZooTodoTutorialPageNumber() !== pageNumber) return;
     markZooTodoTutorialPageAudioPlayed(pageNumber);
     zooTodoTutorialNeedsRetry.delete(pageNumber);
-    if (explicit) render();
+    if (explicit && pageNumber === 4) render();
   };
   attempt.onError = () => fail();
   // An earlier pause event can arrive after the next play() starts. Ignore it
@@ -20269,7 +20299,7 @@ window.addEventListener("pageshow", () => {
       !document.hidden && zooTodoTutorialNeedsRetry.has(getZooTodoTutorialPageNumber())) render();
 });
 
-function refreshZooTodoTutorialPage(rootEl) {
+function refreshZooTodoTutorialPage(rootEl, { replay = false } = {}) {
   const paperBody =
     rootEl?.querySelector?.("[data-todo-paper-body]");
 
@@ -20284,17 +20314,49 @@ function refreshZooTodoTutorialPage(rootEl) {
   paperBody.innerHTML =
     renderZooTodoTutorialHtml();
 
+  // The page header is outside the refreshed clipboard body.
+  const oldPill = rootEl.querySelector("[data-tutorial-back], [data-home-pill]");
+  if (oldPill) {
+    oldPill.outerHTML = pageNumber === 2 || pageNumber === 3
+      ? tutorialBackPillHtml("Previous onboarding page")
+      : homePillHtml("Home");
+  }
+  bindHomePill(rootEl);
   bindZooTodoTutorial(rootEl);
 
   if (State.screen === Screen.TODO_DEV) {
     playZooTodoTutorialPageAudio(
-      pageNumber
+      pageNumber, { explicit: replay }
     );
   }
 }
 
 
 function bindZooTodoTutorial(rootEl) {
+  const back = rootEl.querySelector("[data-tutorial-back]");
+  if (back) back.onclick = (event) => {
+    event.stopPropagation();
+    if (State.screen !== Screen.TODO_DEV || State.isSliding || document.hidden) return;
+    const page = getZooTodoTutorialPageNumber();
+    if (page !== 2 && page !== 3) return;
+    stopZooTodoTutorialPageAudio();
+    primeZooTodoTutorialNativeAudioFromGesture();
+    State.todoTutorialReviewPage = page - 1;
+    State.todoTutorialPage = page - 1;
+    refreshZooTodoTutorialPage(rootEl, { replay: true });
+  };
+  rootEl.querySelectorAll("[data-tutorial-replay]").forEach(btn => {
+    btn.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const page = Number(btn.dataset.tutorialReplay);
+      if (State.screen !== Screen.TODO_DEV || State.isSliding || document.hidden ||
+          getZooTodoTutorialPageNumber() !== page || muted) return;
+      stopZooTodoTutorialPageAudio();
+      primeZooTodoTutorialNativeAudioFromGesture();
+      playZooTodoTutorialPageAudio(page, { explicit: true });
+    };
+  });
   rootEl.querySelectorAll("[data-tutorial-audio-retry]").forEach((btn) => {
     btn.onclick = (event) => {
       event.preventDefault();
@@ -20311,20 +20373,27 @@ function bindZooTodoTutorial(rootEl) {
     btn.onclick = (e) => {
       e.stopPropagation();
 
+      if (State.screen !== Screen.TODO_DEV || State.isSliding || document.hidden) return;
       const nextPage = Number(btn.getAttribute("data-tutorial-next") || 1);
-      primeZooTodoTutorialNativeAudioFromGesture();
+      if (nextPage !== getZooTodoTutorialPageNumber() + 1) return;
       stopZooTodoTutorialPageAudio();
+      primeZooTodoTutorialNativeAudioFromGesture();
 
       if (nextPage === 2) {
         State.todoTutorialPage = 2;
-        refreshZooTodoTutorialPage(rootEl);
+        if (State.todoTutorialReviewPage) State.todoTutorialReviewPage = 2;
+        refreshZooTodoTutorialPage(rootEl, { replay: true });
         return;
       }
 
       if (nextPage === 3) {
         State.todoTutorialPage = 3;
-        markTutorialStep(TUTORIAL_STEPS.CHOOSE_VERSE);
-        refreshZooTodoTutorialPage(rootEl);
+        State.todoTutorialReviewPage = 0;
+        // Do not reset an already selected, partially learned verse.
+        if (getTutorialProgress().step === TUTORIAL_STEPS.INTRO) {
+          markTutorialStep(TUTORIAL_STEPS.CHOOSE_VERSE);
+        }
+        refreshZooTodoTutorialPage(rootEl, { replay: true });
       }
     };
   });
@@ -21521,7 +21590,9 @@ function screenNewVersePicker(idx) {
   wrap.innerHTML = `
     <div class="title-content practice-content">
       <div class="practice-title-row">
-        ${homePillHtml()}
+        ${isTutorialActive() && !changeVerseMode && !missionPicker
+          ? tutorialBackPillHtml("Back to Learn a New Verse", true)
+          : homePillHtml()}
         <h2 id="newVersePickerTitle">
           ${
             changeVerseMode
@@ -21880,7 +21951,9 @@ function screenTodoDev(idx) {
       : renderNormalZooTodoListHtml();
 
   wrap.innerHTML = `
-    ${homePillHtml("Home")}
+    ${tutorialPageNumber === 2 || tutorialPageNumber === 3
+      ? tutorialBackPillHtml("Previous onboarding page")
+      : homePillHtml("Home")}
 
     <main class="todo-dev-page">
       <section class="todo-dev-clipboard" aria-label="Zoo To-Do">
@@ -22270,7 +22343,9 @@ function screenTodoDev(idx) {
     bindZooTodoTutorial(wrap);
 
     if (State.screen === Screen.TODO_DEV) {
-      playZooTodoTutorialPageAudio(tutorialPageNumber);
+      const replay = State.todoTutorialReplayPage === tutorialPageNumber;
+      State.todoTutorialReplayPage = 0;
+      playZooTodoTutorialPageAudio(tutorialPageNumber, { explicit: replay });
     }
   } else if (!dailyPreviewActive) {
     bindZooTodoRows(wrap);

@@ -1719,6 +1719,63 @@ Zoo To-Do Clipboard Prototype
   cursor: pointer;
 }
 
+.todo-tutorial-replay-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 14px);
+  min-width: 0;
+}
+
+.todo-tutorial-replay-row > .todo-tutorial-next-btn:not(.todo-tutorial-replay-btn) {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 260px;
+  padding-inline: clamp(12px, 4vw, 32px);
+}
+
+.todo-tutorial-next-btn.todo-tutorial-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: 0 clamp(10px, 2.8vw, 16px);
+  background: #333333;
+}
+
+.todo-tutorial-replay-btn img {
+  display: block;
+  width: clamp(24px, 6vw, 36px);
+  height: auto;
+  pointer-events: none;
+}
+
+.todo-tutorial-learn-row > .todo-tutorial-mission-row {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.todo-tutorial-back-pill {
+  min-width: 58px;
+  min-height: 42px;
+  background: rgba(255, 255, 255, .95);
+  color: #7f66c6;
+  font-size: 22px;
+  font-weight: 900;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .24);
+}
+
+.practice-title-row .todo-tutorial-back-pill {
+  min-width: 0;
+  width: var(--tap);
+}
+
+.todo-tutorial-back-pill:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .25);
+}
+
 .todo-tutorial-next-btn:active {
   transform: translateY(4px);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.24);
