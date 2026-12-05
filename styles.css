@@ -8774,16 +8774,9 @@ button *,
   position: absolute;
   top: 5px;
   right: 5px;
-  width: 30px;
-  height: 30px;
+  width: 22.5px;
+  height: 22.5px;
   border-radius: 50%;
-  background: var(--purple);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 23px;
-  font-weight: 900;
-  line-height: 1;
   pointer-events: none;
 }
 .new-verse-picker-screen .new-verse-card-learned {
@@ -8825,7 +8818,8 @@ button *,
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  gap: clamp(14px, 2.5vh, 22px);
+  /* Match shared external game title/mode-select .vm-game-actions. */
+  gap: 14px;
 }
 #overlay.vp03-reading .vp03-picker-content { gap: 10px; }
 .vp03-corner {
@@ -8855,7 +8849,7 @@ button *,
 }
 .vp03-info-main {
   gap: clamp(14px, 2.5vh, 22px);
-  padding-block: 2px 4px;
+  padding-block: 2px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -8976,8 +8970,8 @@ button *,
 .vp03-bars span:nth-child(2) { height: 21px; }
 .vp03-bars span:nth-child(3) { height: 30px; }
 #overlay.vp03-reading .dialog {
-  height: min(90vh, calc(100vh - 32px - var(--safeT) - var(--safeB)));
-  height: min(90dvh, calc(100dvh - 32px - var(--safeT) - var(--safeB)));
+  /* Measured from the preceding Info card; existing safe max-height caps growth. */
+  height: var(--vp03-reading-height, auto);
 }
 .vp03-reading-main { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .vp03-reading-area {
@@ -9005,7 +8999,7 @@ button *,
 #overlay.vp03-picker-overlay button:focus-visible,
 .vp03-reading-area:focus-visible { outline: 3px solid #333; outline-offset: -3px; }
 @media (max-height: 600px) {
-  .vp03-info-main, .vp03-picker-content { gap: 10px; }
+  .vp03-info-main { gap: 10px; }
   .vp03-reading-main, #overlay.vp03-reading .vp03-picker-content { gap: 6px; }
   .vp03-pet.new-verse-card-pet { width: 64px; height: 64px; }
   .vp03-pet.new-verse-card-pet .biblopet-visual { font-size: 64px; }
