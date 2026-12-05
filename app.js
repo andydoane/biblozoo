@@ -22300,7 +22300,8 @@ function screenNewVersePicker(idx) {
       <div class="practice-scroll-wrap">
         <div class="practice-card-list">
           ${cardsHtml}
-          ${starterPicker || (suggestedPicker && verseItems.length) ? `
+          ${starterPicker ? '<button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-explore-all>Explore All Verses</button>' : ""}
+          ${suggestedPicker && verseItems.length ? `
             <div class="vp05-picker-actions">
               ${canShowMore ? '<button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-show-more>Show Four More</button>' : ""}
               <button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-explore-all>Explore All Verses</button>
