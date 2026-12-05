@@ -1,6 +1,18 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — VP03 verse Info / Reading modal (December 5, 2026 US Eastern)
+## CURRENT — VP03b picker polish and first Learn instruction Back (December 5, 2026 US Eastern)
+
+VP03 [#290](https://github.com/andydoane/biblozoo/pull/290) merged at `2dbac3466e2a50fa3eea8904a4f15656247ade17`; exact [post-merge CI #47543345047](https://github.com/andydoane/biblozoo/actions/runs/47543345047) SUCCESS. Owner tested the new Info popup and reported “a whole lot of good,” with screenshot and requested visual refinements. This is scoped feedback, not a complete iPhone/iPad, audio, accessibility, or route PASS. VP02 smoke and #286 Meaning physical reports remain unrecorded.
+
+VP03b: use centered Learn-style pill buttons (999px radius), shared intrinsic width determined by Listen icon and label via an invisible aria-hidden sizer, stable width while Stop, max-width 100% for small screens; Reading has just its own content-width Listen pill. Replace inherited blurred Listen shadow with shallow 4px offset; add responsive vertical breathing room, balanced summary wrapping and “What’s this verse about?” heading. Keep white card, artwork, typography, colors, meter, safe viewport/scroll fallback, explicit selection and same N7i preview owner.
+
+First Listen instruction only: Back stays available during the short prompt, records actual launch screen (ordinary/tutorial picker, Learn Again/level, Home, tutorial resume), returns there via existing navigation and audio cancellation, rejects hidden/sliding/duplicate taps, clears origin on Continue/reset/later instruction. Daily New Pet selection has already been saved to the mission: use existing return-to-Daily-To-Do path, cancel prompt immediately, preserve selected mission verse and resume path; do not reopen an unselected picker or roll back persisted state. No undo of explicit Choose or tutorial selection; no new credit/progress/rewards.
+
+V8 syntax parse of app.js, service-worker.js and updated `scripts/validate_vp03_picker_info.js` PASS; actual VP03 regression source executed successfully via lightweight V8 Node/VM shim (after supplying its missing URLSearchParams stand-in), including new action markup/CSS assertions and first-instruction origin/guard/mission dispatch. This is not actual Node CI, browser rendering or native hardware validation. Full CI/build and exact-head device acceptance pending; no local checkout/Xcode/device run.
+
+**One next action:** After green checks, owner review/merge and focused device test; VP04–VP06 remain planned and separately authorized. No direct ios-prep/main changes, auto merge, production-ID install, build number/distribution, privacy, audio policy, or release HOLD changes.
+
+## HISTORICAL — VP03 verse Info / Reading modal (December 5, 2026 US Eastern)
 
 Owner merged VP02 [#289](https://github.com/andydoane/biblozoo/pull/289) at `4b88444bfe19a47d0373274963a1ab4281977137`; exact [post-merge Actions #47541187320](https://github.com/andydoane/biblozoo/actions/runs/47541187320) SUCCESS. No open ios-prep PR at inspection. Owner explicitly requested VP03 using existing app design language. VP02 physical smoke result not supplied; #286 Meaning device result also not supplied. No claim of hardware PASS.
 
