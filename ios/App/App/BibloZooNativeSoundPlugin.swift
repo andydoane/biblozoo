@@ -3592,7 +3592,8 @@ final class BibloZooNativeSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlaye
         let reference = soundId.hasPrefix("learn-ref-")
         let verse = soundId.hasPrefix("learn-verse-")
         let chunk = soundId.hasPrefix("learn-part-")
-        guard reference || verse || chunk else { return nil }
+        let meaning = soundId.hasPrefix("learn-meaning-")
+        guard reference || verse || chunk || meaning else { return nil }
 
         let verseId: String
         var chunkIndex: Int? = nil
@@ -3604,7 +3605,8 @@ final class BibloZooNativeSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlaye
             verseId = String(encoded[..<separator])
             chunkIndex = index
         } else {
-            let prefix = reference ? "learn-ref-" : "learn-verse-"
+            let prefix = meaning ? "learn-meaning-" :
+                (reference ? "learn-ref-" : "learn-verse-")
             verseId = String(soundId.dropFirst(prefix.count))
         }
 
@@ -3633,7 +3635,7 @@ final class BibloZooNativeSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlaye
                 file = verseId + String(Character(suffix))
             }
         } else {
-            file = verseId + (reference ? "_ref" : "")
+            file = verseId + (meaning ? "_meaning" : (reference ? "_ref" : ""))
         }
         return Bundle.main.url(
             forResource: file, withExtension: "mp3",

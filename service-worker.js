@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Dec_04_learn_manual_pause";
+const CACHE_VERSION = "2026_Dec_04_learn_meaning_narration";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =
@@ -389,10 +389,21 @@ async function cacheAllVerseData(cache) {
         );
 
         if (response.ok) {
+          const verse = await response.clone().json();
           await cache.put(
             verseUrl,
             response
           );
+          // Cache exact published Meaning files independently of shell install.
+          const verseId = verse?.verseId;
+          if (verse?.published === true && /^[a-z0-9_]+$/.test(verseId || "") &&
+              verseUrl === new URL("./verse_data/" + verseId + ".json", APP_ROOT).href) {
+            try {
+              await cache.add(new URL("./verse_audio/" + verseId + "_meaning.mp3", APP_ROOT).href);
+            } catch (_) {
+              console.warn("Meaning narration not precached:", verseId);
+            }
+          }
         }
       })
     );
@@ -521,6 +532,38 @@ async function cacheFirst(
   }
 }
 
+// Meaning-only range handling. A full cached 200 body can satisfy a
+// single byte range, including Safari's initial small MP3 probes.
+async function meaningRangeResponse(request) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+  if (!match || (!match[1] && !match[2])) return fetch(request);
+  let full = await caches.match(request.url);
+  if (!full || full.status !== 200) {
+    try {
+      full = await fetch(request.url);
+      if (!isCacheableResponse(full) || full.status !== 200) return fetch(request);
+      await storeResponse(RUNTIME_CACHE, request.url, full);
+    } catch (_) { return fetch(request); }
+  }
+  const bytes = await full.arrayBuffer();
+  const size = bytes.byteLength;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+      start >= size || end < start || start < 0) {
+    return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+  }
+  return new Response(bytes.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": full.headers.get("content-type") || "audio/mpeg",
+      "Content-Length": String(end - start + 1),
+      "Content-Range": "bytes " + start + "-" + end + "/" + size,
+      "Accept-Ranges": "bytes"
+    }
+  });
+}
+
 self.addEventListener(
   "fetch",
   (event) => {
@@ -538,11 +581,18 @@ self.addEventListener(
     }
 
     /*
-      Partial audio responses require separate
-      range-request handling. Leave those requests
-      to the browser for now.
+      Handle cached per-verse Meaning ranges only.
+      Other partial audio requests retain the browser network path.
     */
     if (request.headers.has("range")) {
+      const url = new URL(request.url);
+      const scope = new URL(self.registration.scope);
+      if (url.origin === self.location.origin &&
+          url.pathname.startsWith(scope.pathname) &&
+          /^verse_audio\/[a-z0-9_]+_meaning\.mp3$/.test(url.pathname.slice(scope.pathname.length)) &&
+          !url.pathname.endsWith("/instructions_meaning.mp3")) {
+        event.respondWith(meaningRangeResponse(request));
+      }
       return;
     }
 

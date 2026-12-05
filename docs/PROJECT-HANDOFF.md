@@ -1,5 +1,13 @@
 # BibloZoo — Living Project Handoff
 
+## CURRENT — Meaning narration integration candidate (December 4, 2026 US Eastern)
+
+Owner authorized the feature PR after accepting #284 and merging audit #285. Filename corrections 3450a4ab, bf3e0d68, 8ad7f8a7 are on ios-prep. Rechecked current complete tree against all 124 IDs: 123 matching nonempty individual recordings, no remaining whitespace errors; John 11:35 alone is absent and unpublished. Keep instructions_meaning.mp3 distinct. Owner clarified Meaning is essential spoken voice: plays even when optional effects are muted or iPhone Silent Mode is ON; no Read and Continue or manual Pause.
+
+Candidate: retain What It Means introduction, prime native Learn tracks on its existing tap, auto-read the selected published verse after the slide settles, enlarge the white smart-fit card, listening header, no normal Next. Current matching ended alone advances to existing Break It Down introduction. Retry only on playback failure; checkpointed Welcome Back for real interruption, valid same-session Menu Close recovery; no passive foreground autoplay, no Zoo surprise, no Web fallback on native. Strict learn-meaning-ID native mapping uses existing published manifest/JSON validation and essential voice lease. Web request-owned media element and per-verse precache/range support. No other audio policy, assets, progress, release gates or distribution changed.
+
+Validation status: changed JavaScript parsed successfully before commit; new inventory and lifecycle regressions wired into ios-prep CI. Full exact-head CI, Xcode/Swift compile, offline/acoustic testing and physical iPhone/iPad acceptance PENDING. Do not merge before green checks and owner review. Test plan in TESTING.md and AUDIO-RECOVERY.md. Previous audit below is historical; its three filename corrections are now resolved.
+
 ## CURRENT — Meaning narration inventory audit / feature deferred (December 4, 2026 US Eastern)
 
 Owner reports [#284](https://github.com/andydoane/biblozoo/pull/284) intentional Chunks/Echo pause and centered onboarding replay working well. Merge `02e0ec2567cace1edcd1399685d25ee1f4f9bf87`, [post-merge CI](https://github.com/andydoane/biblozoo/actions/runs/47460938638) SUCCESS (verified). This is owner-reported scoped acceptance, not a separately enumerated device/OS/mute/interruption matrix. Owner has uploaded Meaning recordings and requested an audit/documentation-only PR, then a separate runtime feature PR after review.

@@ -1189,3 +1189,8 @@ A native bridge `accepted:true`, in-memory interruption state and mere Web-clock
 ## For a future PR changing audio
 
 Before editing, read the current activity controller, coordinator, native bridge, and their validators; identify the exact **recovery verification boundary**. In the same PR, document any changed invariant here and update [PROJECT-HANDOFF.md](PROJECT-HANDOFF.md), add relevant failure/deferred/exit regression tests, and state what still requires a physical iPhone. Never claim the native audio session is healthy based only on `AVAudioSession` metadata.
+
+
+## Meaning narration (candidate; physical validation pending)
+
+Treat per-verse Meaning as essential spoken Learn voice, independent of optional app-effect mute and using the existing native essential voice lease for Silent Mode. Gesture-prime on What It Means / Retry / explicit recovery; no native HTML fallback. Per-request identity includes verse and active profile; stop before screen changes, menu and interruption, retain checkpoint, accept only current matching native-ended or current browser media ended. Ordinary menu Close can restore only the same valid checkpoint; real interruption revokes that shortcut. Retry failure without advancing or credit; no passive foreground restart, Zoo Escape, manual Pause, or read/skip fallback. Generic instructions_meaning.mp3 and other Learn modes retain prior behavior.
