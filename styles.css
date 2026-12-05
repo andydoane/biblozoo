@@ -8763,11 +8763,10 @@ button *,
   font-family: "Baloo 2", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif !important;
 }
 
-/* VP06b: shared charcoal pills use the same full list width as the grid. */
+/* VP06c: shared charcoal styling; only topic headings fill the list width. */
 .vp06-length-key,
 .new-verse-picker-screen .vp06-topic-heading {
   box-sizing: border-box;
-  width: 100%;
   background: #333333;
   color: #fff;
   border-radius: 999px;
@@ -8775,6 +8774,10 @@ button *,
   text-align: center;
 }
 .vp06-length-key {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  padding-inline: clamp(14px, 4vw, 24px);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -8786,7 +8789,7 @@ button *,
 }
 .vp06-length-key span { display: inline-flex; align-items: center; gap: 6px; }
 .vp06-length-key i { width: 15px; height: 15px; border-radius: 50%; flex: 0 0 auto; }
-.new-verse-picker-screen .vp06-topic-heading { text-shadow: none; overflow-wrap: anywhere; }
+.new-verse-picker-screen .vp06-topic-heading { width: 100%; text-shadow: none; overflow-wrap: anywhere; }
 /* VP06: shorter illustrated topic tiles. */
 .new-verse-picker-screen .vp06-topic-card {
   min-height: clamp(146px, 24vw, 210px);

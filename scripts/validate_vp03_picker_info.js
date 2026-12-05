@@ -46,12 +46,18 @@ assert.match(extract("render"), /newVersePickerInfo\) closeDialog\(\)/);
 assert.match(src, /if \(e.target === overlay\) closeDialog\(\)/);
 assert.match(css, /#overlay\.vp03-picker-overlay \.dialog[\s\S]*?100dvh/);
 assert.match(css, /\.vp03-reading-area\s*\{[\s\S]*?overflow: auto/);
-// VP06b: grid, list and pill share the same 100% parent width; padding
-// stays within the border box, and the labels can wrap for large text.
+// VP06c: the legend is centered and fits its contents; only topic headings
+// retain full grid width. Keep border-box sizing and wrapping for large text.
 assert.match(css, /\.practice-card-list\s*\{[^}]*width: 100%/);
 assert.match(css, /\.new-verse-grid\s*\{[^}]*width: 100%/);
-assert.match(css, /\.vp06-length-key,\s*\.new-verse-picker-screen \.vp06-topic-heading\s*\{[^}]*box-sizing: border-box;[^}]*width: 100%;[^}]*background: #333333;[^}]*color: #fff;[^}]*border-radius: 999px;/);
-assert.match(css, /\.vp06-length-key\s*\{[^}]*flex-wrap: wrap/);
+assert.match(css, /\.vp06-length-key,\s*\.new-verse-picker-screen \.vp06-topic-heading\s*\{[^}]*box-sizing: border-box;[^}]*background: #333333;[^}]*color: #fff;[^}]*border-radius: 999px;/);
+const legendStyle = css.match(/\.vp06-length-key\s*\{([^}]+)\}/)[1];
+assert.match(legendStyle, /align-self: center;/);
+assert.match(legendStyle, /(?:^|\s)width: max-content;/);
+assert.match(legendStyle, /max-width: 100%;/);
+assert.match(legendStyle, /padding-inline: clamp\(14px, 4vw, 24px\);/);
+assert.match(legendStyle, /flex-wrap: wrap/);
+assert.match(css, /\.new-verse-picker-screen \.vp06-topic-heading\s*\{[^}]*width: 100%/);
 assert.match(css, /\.vp03-reading-main > \.vp03-audio-status\s*\{[^}]*flex: 0 0 auto/);
 assert.match(css, /\.vp03-info-main\s*\{[\s\S]*?overflow-y: auto/);
 assert.match(css, /\.new-verse-info-icon\s*\{[\s\S]*?pointer-events: none/);
