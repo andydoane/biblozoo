@@ -111,7 +111,7 @@ function verifyFirstInstructionBack() {
 verifyFirstInstructionBack();
 const item = {id:"genesis_1_1",ref:"Genesis 1:1",verseText:"In the beginning God created the heavens and the earth.",
   summary:"God created everything.",translation:"BSB"};
-const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const escape = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 function harness(mode) {
   const calls = [], classes = new Set(), nodes = new Map();
   let requestedHeight = null, maxHeight = 600;
@@ -186,6 +186,8 @@ function verifyStarterPack() {
       if (!nodes.has(attr)) nodes.set(attr,{onclick:null,focus(){focus++;}});
       return nodes.get(attr);
     },querySelectorAll(selector) {
+      if (selector === "[data-picker-topic]") return Array.from(
+        this.innerHTML.matchAll(/data-picker-topic="([^"]+)"/g),m=>({dataset:{pickerTopic:m[1]}}));
       if (selector !== "[data-new-verse-id]") return [];
       return Array.from(this.innerHTML.matchAll(/data-new-verse-id="([^"]+)"/g),m=>({dataset:{newVerseId:m[1]}}));
     }};
@@ -275,7 +277,13 @@ function verifyStarterPack() {
   assert.equal((current.innerHTML.match(/data-picker-topic="/g)||[]).length,12);
   for(const label of ["Salvation","Wisdom","God&#39;s Promises"]) assert.ok(current.innerHTML.includes(label));
   assert.doesNotMatch(current.innerHTML,/Forgiveness &amp; Salvation|Making Wise Choices/);
-  assert.match(current.innerHTML,/verse_images\/verse_picker_topics\/forgiveness_salvation\.png/);
+  for (const topic of meta.TOPICS) {
+    assert.ok(current.innerHTML.includes("verse_images/verse_picker_topics/"+topic.id+".png"));
+    assert.ok(current.innerHTML.includes('data-picker-topic="'+topic.id+'"'));
+  }
+  assert.match(current.innerHTML,/onerror="this.hidden=true"/);
+  assert.match(read("service-worker.js"),/await precacheVersePickerTopicArt\(cache\)/);
+  assert.match(read("service-worker.js"),/Promise\.allSettled\(TOPIC_ART_PATHS\.map/);
   assert.match(current.innerHTML,/data-picker-topic="jesus" disabled/);
   assert.equal(env.switchVersePickerTopicView("jesus",current,env.newVersePickerRouteSnapshot()),false);
   assert.equal(env.switchVersePickerTopicView("unknown",current,env.newVersePickerRouteSnapshot()),false);
@@ -363,6 +371,36 @@ function verifyPickerRoundTrip() {
   assert.match(extract("go"),/const preservePicker = isFirstLearnPickerRoundTrip\(from, nextScreen\)/);
   assert.match(extract("go"),/nextScreen === Screen.NEW_VERSE_PICKER && !preservePicker/);
   assert.match(extract("go"),/!preservePicker && \(from === Screen.NEW_VERSE_PICKER \|\| from === Screen.LEARN_INSTRUCTION\)/);
+  // Execute the actual before/after-render navigation blocks from go(), not
+  // an independent copy of the preservation logic.
+  const goSource=extract("go");
+  const before=goSource.slice(goSource.indexOf("const preservePicker ="),goSource.indexOf("// Leaving the parent-area"));
+  const after=goSource.slice(goSource.indexOf("// Render the outgoing slide before"),goSource.indexOf("if (nextScreen === Screen.VERSE_DETAIL)"));
+  assert.ok(before.includes("State.suggestedPickerSession = null"));
+  assert.ok(after.includes("State.suggestedPickerSession = null"));
+  vm.runInContext("this.navigate=(from,nextScreen)=>{"+before+after+"}",env);
+  env.State.learnInstructionKey="listen";
+  const batch={batch:["one","two","three","four"],bag:["five","six"]};
+  const topicView={key:"profile",page:"results",id:"faith_trust"};
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("picker","instruction");
+  assert.equal(env.State.suggestedPickerSession,batch);
+  assert.equal(env.State.versePickerTopicView,topicView);
+  env.State.learnInstructionReturnScreen=null; // Back clears the origin before go()
+  env.navigate("instruction","picker");
+  assert.equal(env.State.suggestedPickerSession,batch);
+  assert.equal(env.State.versePickerTopicView,topicView);
+  env.navigate("picker","home");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("instruction","listen");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
+  Object.assign(env.State,{suggestedPickerSession:batch,versePickerTopicView:topicView});
+  env.navigate("home","picker");
+  assert.equal(env.State.suggestedPickerSession,null);
+  assert.equal(env.State.versePickerTopicView,null);
 }
 verifyPickerRoundTrip();
 async function run() {
