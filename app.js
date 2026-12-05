@@ -21706,9 +21706,8 @@ function versePickerTopicCardsHtml() {
     return '<button type="button" class="new-verse-card vp06-topic-card no-zoom" data-picker-topic="' +
       escapeHtml(topic.id) + '" ' + (available ? "" : 'disabled aria-label="' +
       escapeHtml(topic.label + ", no unlearned verses") + '"') + '>' +
-      '<span class="vp06-topic-art" aria-hidden="true"><span>' + escapeHtml(topic.symbol) +
-      '</span><img src="' + escapeHtml(topic.image) +
-      '" alt="" onerror="this.hidden=true"></span>' +
+      '<span class="vp06-topic-art" aria-hidden="true"><img src="' + escapeHtml(topic.image) +
+      '" alt="" onerror="this.hidden=true"><span>' + escapeHtml(topic.symbol) + '</span></span>' +
       '<span class="vp06-topic-label">' + escapeHtml(topic.label) + '</span></button>';
   }).join("") + '</div>';
 }

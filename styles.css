@@ -8806,6 +8806,15 @@ button *,
 }
 .vp06-topic-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fbf8f6; }
 .vp06-topic-art img[hidden] { display: none; }
+/* Hide the fallback behind loaded transparent artwork without :has(). */
+.vp06-topic-art img:not([hidden]) + span { visibility: hidden; }
+/* Relative shadow follows the same responsive clamp as the artwork.
+   Transparent background lets only the dove silhouette cast a shadow. */
+.vp06-topic-card[data-picker-topic="holy_spirit"] .vp06-topic-art img {
+  background: transparent;
+  font-size: clamp(74px, 18vw, 130px);
+  filter: drop-shadow(0 0.02em 0.025em rgba(51, 51, 51, 0.38));
+}
 .vp06-topic-label { font-size: clamp(18px, 4.7vw, 28px); font-weight: 900; line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
 .vp06-topic-card:disabled { opacity: .55; cursor: default; }
 /* VP04/05: existing two-column tiles, centered discovery actions. */
