@@ -45,9 +45,19 @@ assert(app.includes("data-tutorial-next"));
 assert(app.includes("data-tutorial-action"));
 assert(app.includes('stopPetUnlockPackageSound()'));
 assert(app.includes('playPetUnlockPackageSound({ allowFallback: true })'));
-assert(app.includes("playZooTodoTutorialPageAudio(tutorialPageNumber)"));
+assert(app.includes("playZooTodoTutorialPageAudio(tutorialPageNumber, { explicit: replay })"));
 assert(app.includes("playZooTodoTutorialPageAudio(\n      pageNumber"));
 assert(app.includes("markZooTodoTutorialPageAudioPlayed(pageNumber)"));
+assert.match(app,/tutorialPageNumber === 2 \|\| tutorialPageNumber === 3/);
+assert.match(app,/State\.todoTutorialReviewPage = page - 1/);
+assert.match(app,/State\.todoTutorialReplayPage = 3/);
+assert.match(app,/isTutorialActive\(\) && !changeVerseMode && !missionPicker/);
+assert.match(app,/data-tutorial-replay/);
+assert.match(app,/tutorial_replay_speaker\.png/);
+const icon=fs.readFileSync(path.join(base,"verse_images/tutorial_replay_speaker.png"));
+assert.equal(icon.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+assert.equal(icon[25],6,"RGBA transparent PNG");
+assert.match(read("service-worker.js"),/\.\/verse_images\/tutorial_replay_speaker\.png/);
 new Function(app); // JavaScript grammar for full production entry.
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -169,7 +179,7 @@ function tutorialHarness(page, {native=true, available=true, muted=false}={}) {
     "retry:renderZooTodoTutorialAudioRetry};",
     context,{filename:"app.js:N7l-tutorial"});
   return {win,context,state,doc,calls,pending,heard,listeners,
-    prime:()=>win.__tut.prime(),play:()=>win.__tut.play(page),
+    prime:()=>win.__tut.prime(),play:options=>win.__tut.play(page,options),
     stop:()=>win.__tut.stop({offerRetry:true}),
     retry:()=>win.__tut.retry(page),
     finish:ended=>pending.shift()?.({ended})
@@ -225,6 +235,21 @@ async function run() {
     t.finish(true);await flush();
     assert(t.heard.has(page),"actual native ended marks page "+page);
     assert(!t.calls.some(c=>c[0]==="web-play"||c[0]==="web-src"));
+  }
+  // Previously heard and in-flight pages must replay only on explicit taps.
+  for(const native of [true,false]){
+    const t=tutorialHarness(2,{native});
+    t.play();await flush();
+    if(native)t.finish(true);else t.listeners.ended?.();
+    await flush();
+    assert(t.heard.has(2));
+    const count=()=>t.calls.filter(c=>c[0]===(native?"native-play":"web-play")).length;
+    const before=count();
+    t.play();await flush();assert.equal(count(),before,"passive re-render does not replay");
+    t.prime();t.play({explicit:true});await flush();assert.equal(count(),before+1);
+    t.prime();t.play({explicit:true});await flush();assert.equal(count(),before+2,"rapid replay restarts, no stacking");
+    t.doc.hidden=true;t.stop();t.play({explicit:true});await flush();assert.equal(count(),before+2);
+    t.doc.hidden=false;t.play();await flush();assert.equal(count(),before+2);
   }
   const stopped=tutorialHarness(2);
   stopped.play();stopped.stop();stopped.finish(true);await flush();

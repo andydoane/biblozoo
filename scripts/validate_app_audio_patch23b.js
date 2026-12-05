@@ -53,7 +53,9 @@ function fakeTimers() {
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 const tutorialCode = snippet("// The tutorial shares audioEl", "function renderZooTodoTutorialHtml(") +
-  "\n" + snippet("function playZooTodoTutorialPageAudio(", "function refreshZooTodoTutorialPage(");
+  "\n" + snippet("function renderZooTodoTutorialHtml(", "function playZooTodoTutorialPageAudio(") +
+  "\n" + snippet("function playZooTodoTutorialPageAudio(", "function refreshZooTodoTutorialPage(") +
+  "\n" + snippet("function bindZooTodoTutorial(", "function getKnownZooTodoVerseIds(");
 function makeTutorial() {
   const audioEl = mockAudio();
   const document = eventTarget(), window = eventTarget(), timers = fakeTimers();
@@ -61,6 +63,9 @@ function makeTutorial() {
   const ctx = { audioEl, document, window, muted, console: { warn() {} }, Promise, Error, Set,
     TUTORIAL_PAGE_AUDIO: { 1: "one.mp3", 2: "two.mp3", 3: "three.mp3", 4: "four.mp3" },
     State: { screen: "todo" }, Screen: { TODO_DEV: "todo" },
+    IMG_DIR: "verse_images/", TUTORIAL_STEPS: { LEARN_IN_PROGRESS: "learning" },
+    getTutorialProgress: () => ({step: "intro"}),
+    renderZooTodoTutorialMissionRow: () => "<button>Mission</button>",
     getZooTodoTutorialPageNumber: () => page,
     hasPlayedZooTodoTutorialPageAudio: (n) => played.has(n),
     markZooTodoTutorialPageAudioPlayed: (n) => played.add(n),
@@ -76,9 +81,61 @@ function makeTutorial() {
     setPage: (n) => { page = n; }, setMuted: (m) => { muted = m; ctx.muted = m; },
     getRenders: () => renders, attempt: (n, options) => ctx.playZooTodoTutorialPageAudio(n, options),
     stop: (options) => ctx.stopZooTodoTutorialPageAudio(options),
-    retryHtml: (n) => ctx.renderZooTodoTutorialAudioRetry(n) };
+    retryHtml: (n) => ctx.renderZooTodoTutorialAudioRetry(n),
+    pageHtml: (n) => ctx.renderZooTodoTutorialHtml(n),
+    replayTap: (n) => {
+      const btn={dataset:{tutorialReplay:String(n)}};
+      const root={
+        querySelector:()=>null,
+        querySelectorAll:selector=>selector==="[data-tutorial-replay]"?[btn]:[]
+      };
+      ctx.bindZooTodoTutorial(root);
+      btn.onclick({preventDefault(){},stopPropagation(){}});
+    } };
 }
 async function testTutorial() {
+  // Pages 1–3 now always render the compact replay speaker. Page 4 retains
+  // its conditional browser retry. Exercise the actual markup and click binding.
+  for (const page of [1,2,3]) {
+    const t=makeTutorial(); t.setPage(page);
+    const checkSpeaker=()=> {
+      const html=t.pageHtml(page);
+      ok(html.includes('data-tutorial-replay="'+page+'"'), "page "+page+" has persistent speaker");
+      ok(html.includes('aria-label="Replay instructions"'), "speaker has accessible label");
+      ok(html.includes('tutorial_replay_speaker.png'), "speaker uses bundled artwork");
+      ok(!html.includes("data-tutorial-audio-retry"), "no duplicate legacy retry control");
+    };
+    checkSpeaker();
+    t.attempt(page); await flush();
+    t.audioEl.currentTime=2;
+    t.replayTap(page); await flush();
+    equal(t.audioEl.playCalls,2,"speaker restarts active recording");
+    equal(t.audioEl.currentTime,0,"speaker starts at beginning");
+    equal(t.audioEl.listenerCount("ended"),1,"restart retains exactly one owner");
+    t.audioEl.emit("ended"); checkSpeaker();
+    ok(t.played.has(page),"ended marks heard");
+    t.attempt(page); equal(t.audioEl.playCalls,2,"heard page does not autoplay on render");
+    t.replayTap(page); await flush();
+    equal(t.audioEl.playCalls,3,"speaker can replay already-heard page");
+    t.document.hidden=true; t.document.emit("visibilitychange");
+    t.replayTap(page); equal(t.audioEl.playCalls,3,"hidden speaker does not play");
+    t.document.hidden=false; t.document.emit("visibilitychange");
+    t.attempt(page); equal(t.audioEl.playCalls,3,"foreground does not replay");
+    t.setMuted(true); t.replayTap(page);
+    equal(t.audioEl.playCalls,3,"speaker respects mute");
+    t.setMuted(false); t.replayTap(page); await flush();
+    equal(t.audioEl.playCalls,4,"fresh unmuted tap works");
+    t.stop();
+  }
+  {const t=makeTutorial();t.setPage(4);
+    ok(!t.pageHtml(4).includes("data-tutorial-replay"),"page 4 remains unchanged");
+    t.audioEl.playImplementation=()=>Promise.reject(new Error("blocked"));
+    t.attempt(4);await flush();
+    ok(t.pageHtml(4).includes('data-tutorial-audio-retry="4"'),"page 4 retains actual browser retry");
+    t.audioEl.playImplementation=()=>Promise.resolve();
+    t.attempt(4,{explicit:true});await flush();t.audioEl.emit("ended");
+    ok(!t.pageHtml(4).includes("data-tutorial-audio-retry"),"page 4 hides retry after true end");
+  }
   { const t = makeTutorial(); t.attempt(1); await flush();
     equal(t.audioEl.playCalls, 1, "initial narration starts once");
     ok(!t.played.has(1), "play() resolution is not completion");
@@ -274,8 +331,10 @@ function testStructure() {
   ok(src.includes('if (State.screen === Screen.TODO_DEV) stopZooTodoTutorialPageAudio({ offerRetry: true });'), "direct navigation preserves retry on tutorial return");
   ok(src.includes('if (from === Screen.PET_UNLOCK) stopPetUnlockPackageSound();'), "slide navigation cleans unlock sound");
   ok(src.includes('if (State.screen === Screen.PET_UNLOCK) stopPetUnlockPackageSound();'), "direct navigation cleans unlock sound");
-  ok(src.includes('data-tutorial-audio-retry'), "tutorial has explicit retry control");
-  for (const page of [1, 2, 3, 4]) ok(src.includes(`renderZooTodoTutorialAudioRetry(${page})`), `tutorial page ${page} supports retry`);
+  ok(src.includes('data-tutorial-audio-retry'), "tutorial page 4 has explicit retry control");
+  ok(src.includes('data-tutorial-replay'), "tutorial pages 1–3 have persistent replay control");
+  for (const page of [1, 2, 3]) ok(src.includes(`renderZooTodoTutorialReplay(${page})`), `tutorial page ${page} supports replay`);
+  ok(src.includes("renderZooTodoTutorialAudioRetry(4)"), "tutorial page 4 retains original retry");
   ok(src.includes('if (muted) stopNewVersePickerPreviewAudio();') === false, "mute logic integrated with shared cleanup");
   ok(src.includes('token === newVersePreviewToken && newVersePreviewAudio === audio'), "verse picker retains its existing cancellation token");
   ok(src.includes('if (document.hidden) stopNewVersePickerPreviewAudio();'), "verse picker still stops on backgrounding");
