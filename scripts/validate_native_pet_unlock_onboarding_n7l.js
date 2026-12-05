@@ -51,7 +51,36 @@ assert(app.includes("markZooTodoTutorialPageAudioPlayed(pageNumber)"));
 assert.match(app,/tutorialPageNumber === 2 \|\| tutorialPageNumber === 3/);
 assert.match(app,/State\.todoTutorialReviewPage = page - 1/);
 assert.match(app,/State\.todoTutorialReplayPage = 3/);
-assert.match(app,/isTutorialActive\(\) && !changeVerseMode && !missionPicker/);
+// VP04 centralized the tutorial-only picker route. Verify its actual
+// predicate (including both exclusions) instead of requiring the old inline
+// expression in the screen markup; keep the original tutorial return checks.
+const pickerRouteCode = block("function newVersePickerRouteSnapshot() {",
+  "// The catalog is already filtered by loadVerseList");
+const pickerScreenCode = block("function screenNewVersePicker(idx) {",
+  "function screenTodo");
+assert.match(pickerScreenCode, /const route = newVersePickerRouteSnapshot\(\)/);
+assert.match(pickerScreenCode, /onboardingPicker\s*\?\s*tutorialBackPillHtml\(/);
+assert.match(pickerScreenCode, /bindNewVersePickerHomePill\(wrap, route\)/);
+for (const tutorial of [false, true]) {
+  for (const changeVerseMode of [false, true]) {
+    for (const mission of [null, {source:"daily_new_pet",awaitingVerse:true},
+      {source:"daily_new_pet",awaitingVerse:false}]) {
+      const result = vm.runInNewContext(pickerRouteCode + "\nnewVersePickerRouteSnapshot();", {
+        URLSearchParams,
+        window:{location:{search:changeVerseMode ? "?changeVerse=1" : ""},
+          BibloZooVersePickerMetadata:{STARTER_VERSE_IDS:["genesis_1_1"]}},
+        State:{tutorialPickerLibraryProfileId:null},
+        getDailyNewPetMissionContext:()=>mission,
+        getProfileApi:()=>({getActiveProfileId:()=>"test-profile"}),
+        isTutorialActive:()=>tutorial
+      });
+      const isMissionPicker = mission?.awaitingVerse === true;
+      assert.equal(result.onboardingPicker, tutorial && !changeVerseMode && !isMissionPicker,
+        "tutorial picker Back excludes Change Verse and active mission picker");
+      assert.equal(result.starterPicker, result.onboardingPicker);
+    }
+  }
+}
 assert.match(app,/data-tutorial-replay/);
 assert.match(app,/tutorial_replay_speaker\.png/);
 const icon=fs.readFileSync(path.join(base,"verse_images/tutorial_replay_speaker.png"));

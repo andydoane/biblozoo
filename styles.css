@@ -8763,7 +8763,19 @@ button *,
   font-family: "Baloo 2", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif !important;
 }
 
-/* VP03: one semantic tile, with the existing card style and an Info glyph. */
+/* VP04: existing two-column tiles, with a centered starter-pack action. */
+.new-verse-picker-screen .vp04-explore-all {
+  flex: 0 0 auto;
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  min-height: 52px;
+  margin: 4px 0 0;
+  padding: 12px clamp(20px, 6vw, 36px);
+  font-size: clamp(20px, 5vw, 28px);
+  text-wrap: balance;
+}
+/* VP03: one semantic tile, with the existing card style and a length dot. */
 .new-verse-picker-screen .new-verse-card-shell {
   position: relative;
   display: flex;
@@ -8839,7 +8851,6 @@ button *,
   place-items: center;
   cursor: pointer;
 }
-.vp03-close { right: 8px; }
 .vp03-back { left: 8px; font-size: 21px; }
 .vp03-info-main, .vp03-reading-main {
   min-height: 0;

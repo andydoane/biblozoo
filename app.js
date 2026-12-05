@@ -947,13 +947,18 @@ function tutorialBackPillHtml(label, picker = false) {
   return `<button class="screen-home-pill todo-tutorial-back-pill no-zoom" ${picker ? "data-home-pill" : "data-tutorial-back"} type="button" aria-label="${escapeHtml(label)}"><span class="nav-icon todo-tutorial-back-triangle" aria-hidden="true">◀</span></button>`;
 }
 
-function bindNewVersePickerHomePill(rootEl) {
+function bindNewVersePickerHomePill(rootEl, route) {
   const btn = rootEl?.querySelector?.("[data-home-pill]");
   if (!btn) return;
 
   btn.onclick = (e) => {
     e.stopPropagation();
     if (typeof newVersePickerChoosing !== "undefined" && newVersePickerChoosing) return;
+    if (route?.onboardingPicker && !route.starterPicker &&
+        State.tutorialPickerLibraryProfileId === route.profileId) {
+      switchTutorialVersePickerView(false, rootEl, route);
+      return;
+    }
 
     try {
       audioEl.pause();
@@ -10504,6 +10509,8 @@ const State = {
   instructionKey: "",
   learnInstructionKey: "",
   learnInstructionReturnScreen: null,
+  // In-memory only; a fresh picker entry starts at the onboarding pack.
+  tutorialPickerLibraryProfileId: null,
   learnInstructionReady: false,
   learnInstructionAudioStarted: false,
   listenInstructionDone: false,
@@ -11652,6 +11659,11 @@ function go(nextScreen) {
     return;
   }
 
+  // Preserve the onboarding subview only on Back from the first instruction.
+  if (nextScreen === Screen.NEW_VERSE_PICKER &&
+      !(from === Screen.LEARN_INSTRUCTION && State.learnInstructionKey === "listen")) {
+    State.tutorialPickerLibraryProfileId = null;
+  }
   // Leaving the parent-area screen family expires its in-memory approval.
   parentAreaGate?.onScreenChange?.(nextScreen);
 
@@ -11812,6 +11824,9 @@ function go(nextScreen) {
 
 /* If you jump directly (no transition), call this */
 function setScreen(screen) {
+  if (screen === Screen.NEW_VERSE_PICKER && State.screen !== screen) {
+    State.tutorialPickerLibraryProfileId = null;
+  }
   if (State.screen !== screen)
     parentAreaGate?.onScreenChange?.(screen);
   if (State.screen !== screen) {
@@ -21502,14 +21517,45 @@ function newVersePickerRouteSnapshot() {
   const changeVerseMode = new URLSearchParams(window.location.search).get("changeVerse") === "1";
   const mission = getDailyNewPetMissionContext();
   const missionPicker = mission?.source === "daily_new_pet" && mission.awaitingVerse === true;
+  const profileId = getProfileApi()?.getActiveProfileId?.() || "";
+  const tutorial = !!isTutorialActive();
+  const onboardingPicker = tutorial && !changeVerseMode && !missionPicker;
+  const starterPicker = onboardingPicker &&
+    Array.isArray(window.BibloZooVersePickerMetadata?.STARTER_VERSE_IDS) &&
+    State.tutorialPickerLibraryProfileId !== profileId;
   return {
-    changeVerseMode, missionPicker,
-    profileId: getProfileApi()?.getActiveProfileId?.() || "",
-    tutorial: !!isTutorialActive(),
+    changeVerseMode, missionPicker, profileId, tutorial, onboardingPicker, starterPicker,
     missionKey: missionPicker ? JSON.stringify([
       mission.profileId, mission.planId, mission.planDay, mission.taskId, mission.previewScope
     ]) : ""
   };
+}
+
+// The catalog is already filtered by loadVerseList's explicit published flag.
+function getNewVersePickerItems(route) {
+  const eligible = route.changeVerseMode
+    ? (Array.isArray(VERSE_LIST) ? VERSE_LIST : [])
+    : getUnlearnedVerseListItems();
+  if (!route.starterPicker) return eligible;
+  const byId = new Map(eligible.map(item => [item.id, item]));
+  return [...new Set(window.BibloZooVersePickerMetadata.STARTER_VERSE_IDS)]
+    .map(id => byId.get(id)).filter(Boolean);
+}
+
+function switchTutorialVersePickerView(showLibrary, rootEl, route) {
+  if (!rootEl?.isConnected || !route?.onboardingPicker ||
+      State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
+      newVersePickerInfo || newVersePickerChoosing ||
+      JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(route) ||
+      showLibrary !== route.starterPicker) return false;
+  State.tutorialPickerLibraryProfileId = showLibrary ? route.profileId : null;
+  render();
+  // Unlike Info/Reading, this is a new list. Start at its top, not the old
+  // list's scroll offset, and restore keyboard/assistive focus to its Back.
+  const scroll = app.querySelector(".new-verse-picker-screen .practice-scroll-wrap");
+  if (scroll) scroll.scrollTop = 0;
+  app.querySelector(".new-verse-picker-screen [data-home-pill]")?.focus({ preventScroll: true });
+  return true;
 }
 
 function newVersePickerInfoIsCurrent(session) {
@@ -21517,7 +21563,7 @@ function newVersePickerInfoIsCurrent(session) {
       State.screen !== Screen.NEW_VERSE_PICKER || State.isSliding || document.hidden ||
       !session.trigger?.isConnected ||
       JSON.stringify(newVersePickerRouteSnapshot()) !== JSON.stringify(session.route)) return false;
-  const eligible = session.route.changeVerseMode ? VERSE_LIST : getUnlearnedVerseListItems();
+  const eligible = getNewVersePickerItems(session.route);
   return Array.isArray(eligible) && eligible.some(item => item.id === session.item.id);
 }
 
@@ -21591,7 +21637,7 @@ function newVersePickerLengthHtml(item) {
     bars + '</span><span aria-hidden="true">' + length.wordCount + ' words</span></div>';
 }
 
-function renderNewVersePickerInfo(session, focusTarget = "close") {
+function renderNewVersePickerInfo(session, focusTarget = "back") {
   if (newVersePickerInfo !== session) return;
   const item = session.item;
   const reading = session.view === "read";
@@ -21606,10 +21652,9 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
     '" aria-pressed="false"><span class="vp03-action-label" data-picker-audio-label>Listen to the Verse</span>' + actionSizer + '</button>' +
     '<div class="vp03-audio-status" role="status" data-picker-audio-status>' +
     escapeHtml(session.notice) + '</div>';
-  const backOrClose = reading
-    ? '<button class="vp03-corner vp03-back no-zoom" type="button" data-picker-back aria-label="Back to verse info">◀</button>'
-    : '<button class="vp03-corner vp03-close no-zoom" type="button" data-picker-close aria-label="Close verse info">×</button>';
-  session.content.innerHTML = backOrClose + (reading
+  const back = '<button class="vp03-corner vp03-back no-zoom" type="button" data-picker-back aria-label="' +
+    (reading ? "Back to verse info" : "Back to verse picker") + '">◀</button>';
+  session.content.innerHTML = back + (reading
     ? '<div class="vp03-reading-main">' + listen +
       '<div class="vp03-reading-area" tabindex="0" aria-label="Scripture"><div class="vp03-reading-text">' +
       escapeHtml(item.verseText) + '</div></div>' +
@@ -21629,8 +21674,11 @@ function renderNewVersePickerInfo(session, focusTarget = "close") {
       action();
     };
   };
-  bind("[data-picker-close]", () => closeDialog());
   bind("[data-picker-back]", () => {
+    if (session.view !== "read") {
+      closeDialog();
+      return;
+    }
     session.view = "info";
     renderNewVersePickerInfo(session, "read");
   });
@@ -21654,7 +21702,7 @@ function openNewVersePickerInfo(item, trigger) {
   if (newVersePickerInfo || newVersePickerChoosing || State.screen !== Screen.NEW_VERSE_PICKER ||
       State.isSliding || document.hidden || !item?.id || !trigger?.isConnected) return;
   const route = newVersePickerRouteSnapshot();
-  const eligible = route.changeVerseMode ? VERSE_LIST : getUnlearnedVerseListItems();
+  const eligible = getNewVersePickerItems(route);
   if (!Array.isArray(eligible) || !eligible.some(verse => verse.id === item.id)) return;
   showDialog({ title: item.ref || item.id });
   const content = document.createElement("div");
@@ -22100,20 +22148,11 @@ function screenNewVersePicker(idx) {
   const wrap = document.createElement("div");
   wrap.className = "title-screen practice-screen new-verse-picker-screen";
 
-  const changeVerseMode =
-    new URLSearchParams(
-      window.location.search
-    ).get("changeVerse") === "1";
-  const missionContext =
-    getDailyNewPetMissionContext();
-  const missionPicker =
-    missionContext?.source ===
-      "daily_new_pet" &&
-    missionContext.awaitingVerse === true;
-
-  const verseItems = changeVerseMode
-    ? (Array.isArray(VERSE_LIST) ? VERSE_LIST : [])
-    : getUnlearnedVerseListItems();
+  const route = newVersePickerRouteSnapshot();
+  const { changeVerseMode, missionPicker, onboardingPicker, starterPicker } = route;
+  const verseItems = getNewVersePickerItems(route);
+  const exploringLibrary = onboardingPicker && !starterPicker &&
+    State.tutorialPickerLibraryProfileId === route.profileId;
 
   const cardsHtml = verseItems.length
     ? `
@@ -22138,16 +22177,16 @@ function screenNewVersePicker(idx) {
     `
     : `
       <div class="practice-empty-card">
-        <div class="practice-empty-title">All Verses Learned!</div>
-        <div class="practice-empty-text">Your BibloPets are doing great.</div>
+        <div class="practice-empty-title">${starterPicker ? "Explore More Verses" : "All Verses Learned!"}</div>
+        <div class="practice-empty-text">${starterPicker ? "Find a verse in the full library." : "Your BibloPets are doing great."}</div>
       </div>
     `;
 
   wrap.innerHTML = `
     <div class="title-content practice-content">
       <div class="practice-title-row">
-        ${isTutorialActive() && !changeVerseMode && !missionPicker
-          ? tutorialBackPillHtml("Back to Learn a New Verse", true)
+        ${onboardingPicker
+          ? tutorialBackPillHtml(exploringLibrary ? "Back to starter verses" : "Back to Learn a New Verse", true)
           : homePillHtml()}
         <h2 id="newVersePickerTitle">
           ${
@@ -22164,6 +22203,7 @@ function screenNewVersePicker(idx) {
       <div class="practice-scroll-wrap">
         <div class="practice-card-list">
           ${cardsHtml}
+          ${starterPicker ? '<button type="button" class="carousel-main vp04-explore-all no-zoom" data-picker-explore-all>Explore All Verses</button>' : ""}
         </div>
       </div>
     </div>
@@ -22171,7 +22211,12 @@ function screenNewVersePicker(idx) {
     <div class="practice-scroll-vignette" aria-hidden="true"></div>
   `;
 
-  bindNewVersePickerHomePill(wrap);
+  bindNewVersePickerHomePill(wrap, route);
+  const explore = wrap.querySelector("[data-picker-explore-all]");
+  if (explore) explore.onclick = event => {
+    event.stopPropagation();
+    switchTutorialVersePickerView(true, wrap, route);
+  };
   schedulePickerReferenceFitting(wrap);
   wrap.querySelectorAll("[data-new-verse-id]").forEach((btn) => {
     btn.onclick = (event) => {
