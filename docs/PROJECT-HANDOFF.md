@@ -1,6 +1,16 @@
 # BibloZoo — Living Project Handoff
 
-## CURRENT — VP03b picker polish and first Learn instruction Back (December 5, 2026 US Eastern)
+## CURRENT — VP03c Verse Picker finishing touches (December 5, 2026 US Eastern)
+
+VP03b [#291](https://github.com/andydoane/biblozoo/pull/291) merged at `40353b7c2d1c154b29f52efbd016f5f48f13f572`; exact [post-merge CI #47564082794](https://github.com/andydoane/biblozoo/actions/runs/47564082794) SUCCESS; no open ios-prep PR at inspection. Owner reports merged and tested VP03b, mostly working, with remaining three polish requests (bottom action spacing, colored smaller dot, Reading height); everything else is doing what they want. This is scoped owner acceptance, not a separately enumerated device/OS/audio/accessibility matrix or a new VP02/#286 hardware report.
+
+VP03c: Info bottom Read Full Verse → Choose This Verse gap 14 CSS px, matching shared external-game `.vm-game-actions` in `verse_games/shared/shell.css`; remove extra bottom scroll padding, retain other VP03b spacing. Replace top-right letter i with plain 22.5px circular length marker (75% of 30px), derived from exact existing VP02 count/tier colors 1–15 #a7cb6f, 16–25 #ffc751, 26+ #ff5a51; no new difficulty ranking or stored metadata. Missing valid tier omits marker; accessible tile label includes words and length tier, whole tile remains one Info-opening button and learned check unchanged. Reading measures actual Info card height before switching; uses that height initially and on each refit, grows only by measured Scripture height shortfall at existing readable minimum 1.25rem (20px normal root). Existing safe viewport max-height caps growth, fit up to 2.25rem (36px normal root), complete text scroll fallback remains. Refit on fonts/viewport/inline notice, clear temporary height on Back/dismiss, no accumulated growth. Preserve audio across views, first-instruction Back, selection and all progress/mission/backup/privacy/release fences.
+
+V8 syntax parse of app.js, updated CI-wired `scripts/validate_vp03_picker_info.js` and service-worker.js PASS; actual updated VP03 source-contract regression executed successfully through lightweight V8 Node/VM shim, including three actual tile color/accessible count assertions, matched gap/diameter CSS, short stays same, long grows by shortfall, viewport cap/scroll, repeated fit shrinks and Back/dismiss clears height; existing route and audio continuity assertions retained. Not actual Node CI, DOM layout, Xcode or hardware testing. Full CI/build and device acceptance pending.
+
+**One next action:** Owner reviews/merges only after green checks, then tests VP03c on device. VP04 remains separate and not started; proceed only after owner acceptance/request. No native policy, verse data, reward, permission, build number, distribution, main or public-release HOLD change.
+
+## HISTORICAL — VP03b picker polish and first Learn instruction Back (December 5, 2026 US Eastern)
 
 VP03 [#290](https://github.com/andydoane/biblozoo/pull/290) merged at `2dbac3466e2a50fa3eea8904a4f15656247ade17`; exact [post-merge CI #47543345047](https://github.com/andydoane/biblozoo/actions/runs/47543345047) SUCCESS. Owner tested the new Info popup and reported “a whole lot of good,” with screenshot and requested visual refinements. This is scoped feedback, not a complete iPhone/iPad, audio, accessibility, or route PASS. VP02 smoke and #286 Meaning physical reports remain unrecorded.
 
