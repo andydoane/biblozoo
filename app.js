@@ -19850,7 +19850,8 @@ function toggleAboutMeMusic() {
   syncAboutMeMusicButton();
   try {
     // Native activation is invoked within the actual video tap. No autoplay,
-    // no Crawl/essential-voice lease and no WebKit audio fallback.
+    // The fixed About Me jingle gets its own native foreground playback
+    // lease only when playClip starts; no Crawl/voice lease or WebKit fallback.
     const ready = output.activateFromGesture();
     void Promise.resolve(ready).then(activated => {
       if (aboutMeAudio !== audio) return;

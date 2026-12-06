@@ -19,6 +19,25 @@ for(const rule of ["position: absolute","top: -2px","left: -2px","width: calc(10
 assert.ok(adapter.indexOf('if (src === "./verse_audio/biblozoo_jingle.mp3") return "about-me-jingle";')<adapter.indexOf("const verse ="));
 assert.ok(swift.includes('"about-me-jingle": ("verse_audio", "biblozoo_jingle")'));
 assert.ok(swift.includes('guard category == .soloAmbient else'));
+// Fixed clip only, foreground gesture activation and an exclusive lease.
+// Existing native interruption/route/stopAll paths must release it, while
+// optional effect refusals must not manufacture an OS interruption.
+const native = swift.slice(swift.indexOf("final class BibloZooNativeReadOutputPlugin"),swift.indexOf("// Ghost Writer only",swift.indexOf("final class BibloZooNativeReadOutputPlugin")));
+const block = (a,b) => {const i=native.indexOf(a),j=native.indexOf(b,i+a.length);assert.ok(i>=0&&j>i,a);return native.slice(i,j);};
+const play=block("@objc func playClip(","@objc func stopClip(");
+assert.match(play,/self\.ownedByReadGesture/);
+assert.match(play,/let aboutMeMusic = key == "about-me-jingle"/);
+assert.match(play,/else if aboutMeMusic \{[\s\S]*?!BibloZooIOSIdentity\.experimentalToolsEnabled,[\s\S]*?category == \.soloAmbient,[\s\S]*?!AVAudioSession\.sharedInstance\(\)\.isOtherAudioPlaying,[\s\S]*?self\.aboutMeClipId == nil,[\s\S]*?self\.clips\.isEmpty, self\.cues\.isEmpty/);
+assert.match(play,/else if aboutMeMusic \{\s*guard BibloZooEssentialVoiceSession\.begin\(\s*owner: "about-me-music"\)[\s\S]*?self\.aboutMeClipId = id/);
+assert.match(play,/guard player\.play\(\) else \{[\s\S]*?self\.releaseAboutMeMusic\(for: id\)/);
+assert.match(play,/catch \{\s*self\.releaseEssentialVoice\(for: id\)\s*self\.releaseAboutMeMusic\(for: id\)/);
+assert.match(block("private func releaseAboutMeMusic(","private func releaseCrawlSession("),/id == nil \|\| id == current[\s\S]*?aboutMeClipId = nil[\s\S]*?end\(owner: "about-me-music"\)/);
+assert.match(block("private func cancelAll(","@objc func activateFromGesture("),/releaseAboutMeMusic\(\)/);
+assert.match(block("@objc func stopClip(","@objc func seekClip("),/releaseAboutMeMusic\(for: id\)/);
+assert.match(block("public func audioPlayerDidFinishPlaying(","// Source-authored fixed note patterns"),/releaseAboutMeMusic\(for: id\)/);
+assert.match(block("public func audioPlayerDecodeErrorDidOccur(","// Source-authored fixed note patterns"),/self\.clips\[id\] === player[\s\S]*?releaseAboutMeMusic\(for: id\)/);
+assert.match(block("deinit {","// Validated published JSON"),/end\(owner: "about-me-music"\)/);
+assert.match(read("ios/App/App/BibloZooNativeSoundPlugin.swift"),/nativeNarration \|\| readNarration \|\| readCrawl \|\| aboutMeMusic/);
 for(const rel of ["verse_images/andy_dancing.mp4","verse_audio/biblozoo_jingle.mp3"]){
   const source=fs.readFileSync(path.join(root,rel));assert.ok(source.length>0,rel);
   if(process.argv.includes("--dist"))assert.ok(fs.readFileSync(path.join(root,"dist",rel)).equals(source),rel+" dist byte match");

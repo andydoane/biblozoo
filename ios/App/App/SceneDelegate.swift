@@ -2233,6 +2233,15 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
     // deliberate Verse Crawl Start/Resume owns a separate, bounded playback
     // lease for ONLY its approved theme, ending and published verse files.
     private var essentialVoiceClipId: String?
+    // Explicit About Me jingle, separate from narration and Crawl.
+    private var aboutMeClipId: String?
+
+    private func releaseAboutMeMusic(for id: String? = nil) {
+        guard let current = aboutMeClipId,
+              id == nil || id == current else { return }
+        aboutMeClipId = nil
+        BibloZooEssentialVoiceSession.end(owner: "about-me-music")
+    }
 
     private func releaseCrawlSession() {
         BibloZooEssentialVoiceSession.end(owner: "read-crawl")
@@ -2373,6 +2382,15 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                 }
             }
         }
+        if aboutMeClipId != nil {
+            if Thread.isMainThread {
+                BibloZooEssentialVoiceSession.end(owner: "about-me-music")
+            } else {
+                DispatchQueue.main.async {
+                    BibloZooEssentialVoiceSession.end(owner: "about-me-music")
+                }
+            }
+        }
         if Thread.isMainThread {
             releaseCrawlSession()
         } else {
@@ -2481,6 +2499,7 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
         cues.removeAll()
         releaseEssentialVoice()
         releaseCrawlSession()
+        releaseAboutMeMusic()
         progressTimer?.invalidate()
         progressTimer = nil
         // Never reactivate on OS interruption/foreground return. Do not
@@ -2546,6 +2565,7 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                 BibloZooEssentialVoiceSession.isActive(owner: "read-crawl")
             let essentialVoice = key.hasPrefix("verse:") &&
                                  call.getBool("essentialVoice") == true
+            let aboutMeMusic = key == "about-me-jingle"
             let category = AVAudioSession.sharedInstance().category
             if crawlOwned {
                 guard !essentialVoice,
@@ -2575,6 +2595,20 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                       }) else {
                     call.resolve(["started": false,
                                   "reason": "voice-overlap-unsafe"])
+                    return
+                }
+            } else if aboutMeMusic {
+                // Only the bundled, explicitly tapped About Me jingle may
+                // take this separate foreground lease. No other Read clips
+                // or cues can overlap or borrow the playback category.
+                guard !BibloZooIOSIdentity.experimentalToolsEnabled,
+                      category == .soloAmbient,
+                      !AVAudioSession.sharedInstance().isOtherAudioPlaying,
+                      self.aboutMeClipId == nil,
+                      self.essentialVoiceClipId == nil,
+                      self.clips.isEmpty, self.cues.isEmpty else {
+                    call.resolve(["started": false,
+                                  "reason": "about-me-overlap-unsafe"])
                     return
                 }
             } else {
@@ -2621,9 +2655,18 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                         return
                     }
                     self.essentialVoiceClipId = id
+                } else if aboutMeMusic {
+                    guard BibloZooEssentialVoiceSession.begin(
+                        owner: "about-me-music") else {
+                        call.resolve(["started": false,
+                                      "reason": "about-me-session-unavailable"])
+                        return
+                    }
+                    self.aboutMeClipId = id
                 }
                 guard player.play() else {
                     self.releaseEssentialVoice(for: id)
+                    self.releaseAboutMeMusic(for: id)
                     call.resolve(["started": false, "reason": "player-refused"])
                     return
                 }
@@ -2636,6 +2679,7 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                               "durationMs": Int(player.duration * 1000)])
             } catch {
                 self.releaseEssentialVoice(for: id)
+                self.releaseAboutMeMusic(for: id)
                 call.resolve(["started": false, "reason": "decode-failed"])
             }
         }
@@ -2647,6 +2691,7 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                 if let player = self.clips.removeValue(forKey: id) {
                     player.stop()
                     self.releaseEssentialVoice(for: id)
+                    self.releaseAboutMeMusic(for: id)
                 }
                 self.clipSources.removeValue(forKey: id)
             }
@@ -2683,9 +2728,24 @@ final class BibloZooNativeReadOutputPlugin: CAPPlugin, CAPBridgedPlugin,
                 self.clips.removeValue(forKey: id)
                 self.clipSources.removeValue(forKey: id)
                 self.releaseEssentialVoice(for: id)
+                self.releaseAboutMeMusic(for: id)
             } else {
                 self.cues.removeAll(where: { $0 === player })
             }
+        }
+    }
+    public func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer,
+                                               error: Error?) {
+        onMain { [weak self] in
+            guard let self = self,
+                  let id = self.aboutMeClipId,
+                  self.clips[id] === player else { return }
+            player.stop()
+            self.clips.removeValue(forKey: id)
+            self.clipSources.removeValue(forKey: id)
+            self.releaseAboutMeMusic(for: id)
+            self.emit("interrupted", id: id, player: player,
+                      reason: "decode-failed")
         }
     }
     // Source-authored fixed note patterns, synthesized entirely in

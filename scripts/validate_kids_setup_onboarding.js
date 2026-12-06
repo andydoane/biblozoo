@@ -181,6 +181,27 @@ async function main() {
   assert.match(setup, /title_biblozoo_animals\.png/);
   assert.match(setup, /title_biblozoo\.png/);
   assert.match(css, /bz-kids-setup-brand\.is-compact/);
+  assert.match(css, /\.bz-kids-setup-feature\s*\{[^}]*text-align: center;/);
+  assert.match(css, /\.bz-kids-setup-feature-header\s*\{[^}]*display: flex;[^}]*align-items: flex-start;/);
+  assert.match(css, /\.bz-kids-setup-feature-copy\s*\{[^}]*text-align: center;/);
+  assert.match(css, /\.bz-kids-setup-feature-button\s*\{[^}]*display: block;[^}]*margin: 12px auto 0;/);
+  // Execute the actual status and feature renderer for each permission.
+  const start = setup.indexOf("    function statusText(");
+  const end = setup.indexOf("    function render(s, refresh)", start);
+  assert.ok(start >= 0 && end > start);
+  const feature = new Function(setup.slice(start, end) + "\nreturn featureHtml;")();
+  for (const kind of ["microphone", "photos"]) {
+    const render = (status, busy = false) => feature({status:{[kind]:status},busy},kind,"icon.png","Feature","Description");
+    const unconfigured = render("undetermined");
+    assert.doesNotMatch(unconfigured, /bz-kids-setup-status|Not set up yet/);
+    assert.match(unconfigured, /Enable (Microphone|Photos)/);
+    assert.match(render("undetermined", true), / disabled>Enable/);
+    assert.match(render("granted"), /aria-live="polite">Ready to use!/);
+    assert.doesNotMatch(render("granted"), /Enable (Microphone|Photos)/);
+    assert.match(render("denied"), /Off — change in iPhone Settings/);
+    assert.match(render("checking"), /Checking permission/);
+    assert.match(render("unavailable"), /Unavailable/);
+  }
   assert.match(setup, /requestFirstPermission/);
   assert.match(setup, /requestPhotosPermission/);
   assert.match(setup, /getPhotosPermissionStatus/);

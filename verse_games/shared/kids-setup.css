@@ -145,7 +145,7 @@
   border-radius: clamp(20px, 4vw, 28px);
   padding: clamp(14px, 3vw, 22px);
   background: rgba(255, 255, 255, 0.14);
-  text-align: left;
+  text-align: center;
 }
 .bz-kids-setup-feature-header {
   display: flex;
@@ -161,7 +161,7 @@
   user-select: none;
   -webkit-user-drag: none;
 }
-.bz-kids-setup-feature-copy { flex: 1; min-width: 0; }
+.bz-kids-setup-feature-copy { flex: 1; min-width: 0; text-align: center; }
 .bz-kids-setup-feature h2 {
   margin: 0 0 3px;
   color: #fff;
@@ -181,9 +181,10 @@
   font-weight: 800;
 }
 .bz-kids-setup-feature-button {
+  display: block;
   max-width: 360px;
   min-height: 48px;
-  margin-top: 12px;
+  margin: 12px auto 0;
   font-size: clamp(16px, 3.8vw, 20px);
 }
 .bz-kids-setup-note {

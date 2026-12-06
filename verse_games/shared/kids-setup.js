@@ -194,7 +194,6 @@
     function statusText(status) {
       if (status === "granted") return "Ready to use!";
       if (status === "denied") return "Off — change in iPhone Settings";
-      if (status === "undetermined") return "Not set up yet";
       if (status === "checking") return "Checking permission…";
       return "Unavailable — try again later";
     }
@@ -207,8 +206,9 @@
         '" alt="" aria-hidden="true" draggable="false">' +
         '<div class="bz-kids-setup-feature-copy">' +
         '<h2>' + name + '</h2><p>' + description + '</p>' +
-        '<div class="bz-kids-setup-status" aria-live="polite">' +
-        statusText(status) + '</div></div></div>' +
+        (status === "undetermined" ? "" :
+          '<div class="bz-kids-setup-status" aria-live="polite">' +
+          statusText(status) + '</div>') + '</div></div>' +
         (status === "undetermined" ?
           '<button class="bz-kids-setup-button bz-kids-setup-feature-button" type="button" ' +
           'data-kids-setup-action="' + kind + '"' +
