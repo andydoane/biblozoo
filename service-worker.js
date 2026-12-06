@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Dec_05_vp06d_holy_spirit_shadow";
+const CACHE_VERSION = "2026_Dec_05_setup_final_about_music";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =

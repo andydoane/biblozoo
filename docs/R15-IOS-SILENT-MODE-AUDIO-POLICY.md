@@ -1,5 +1,9 @@
 # R15 / AUDIO-01 — iOS Silent Mode product-policy decision brief
 
+## CURRENT — About Me jingle scoped Silent Mode exception (December 5, 2026 US Eastern)
+
+Owner explicitly requests the About Me music play in hardware Silent ON as well as OFF. Candidate uses separate foreground-only `about-me-music` playback lease for the fixed `about-me-jingle` clip on a real tap in production iOS; no other optional effects or music may borrow it. The original .soloAmbient default, essential voice and separate Verse Crawl lease remain unchanged. App Mute still prevents/stops music; stop/end/error/exit/interruption/background release only the matching lease. No autoplay, background audio or Silent-switch probe. Source/CI gates and owner iPhone audible acceptance are separate; hardware result not yet reported. See [handoff](PROJECT-HANDOFF.md) and [testing](TESTING.md). Historical R17 owner acceptance below remains scoped to its original policy.
+
 ## CURRENT R17 — selected audio policy closed by owner iPhone report (2026-11-19)
 
 **R15 policy decision and R16 implementation:** Spoken Bible verses/instructions and deliberately replayed child speech are approved to remain audible in Silent Mode; ordinary incidental game/UI effects remain Silent-switch-respecting. The **explicitly owner-approved Verse Crawl exception** permits its bundled soundtrack **and** verse under a real child-started native Crawl `.playback` lease, with yellow music-note button turning off/on *only* the soundtrack. This is not automatic Silent-switch detection or a broad game-music exemption.

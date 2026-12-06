@@ -2435,8 +2435,10 @@ final class BibloZooNativeSoundPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlaye
         // lease is active is also NOT a genuine OS audio interruption.
         let readCrawl =
             BibloZooEssentialVoiceSession.isActive(owner: "read-crawl")
+        let aboutMeMusic =
+            BibloZooEssentialVoiceSession.isActive(owner: "about-me-music")
         guard reason == "category-not-soloambient",
-              nativeNarration || readNarration || readCrawl,
+              nativeNarration || readNarration || readCrawl || aboutMeMusic,
               UIApplication.shared.applicationState == .active,
               !wasOutsideForeground, !interrupted,
               !needsGestureAfterInterruption, !needsGestureAfterReset,
