@@ -24,7 +24,7 @@ assert.match(renderer, /if \(showVerse\)\s*\{\s*node = document\.createTextNode\
 assert.match(renderer, /line\.setAttribute\("aria-hidden", "true"\)/);
 assert.match(renderer, /line\.dataset\.finalTokenIndex = String\(i\)/);
 assert.match(css, /\.learn-verse\.missing-words-theme \.final-recall-missing-word\s*\{[^}]*white-space:\s*nowrap;/s);
-assert.match(css, /\.learn-verse\.missing-words-theme \.final-recall-remaining-line\s*\{[^}]*display:\s*inline-block;[^}]*border-bottom:\s*0\.195em solid currentColor;/s);
+assert.match(css, /\.learn-verse\.missing-words-theme \.final-recall-remaining-line\s*\{[^}]*display:\s*inline-block;[^}]*border-bottom:\s*0\.130em solid currentColor;/s);
 assert.match(css, /\.learn-verse \.learn-token-with-punctuation\s*\{[^}]*white-space:\s*nowrap;/s);
 const charWidth = c => ({i:25,l:30,I:30,m:81,w:77,M:87,W:87,f:39,t:40,r:39,j:33,"'":22}[c] || (/[A-Z]/.test(c) ? 69 : 53));
 const measuredWidth = text => [...text].reduce((sum,c) => sum + charWidth(c), 0);

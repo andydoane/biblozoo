@@ -182,8 +182,9 @@ async function main() {
   assert.match(setup, /title_biblozoo\.png/);
   assert.match(css, /bz-kids-setup-brand\.is-compact/);
   assert.match(css, /\.bz-kids-setup-feature\s*\{[^}]*text-align: center;/);
-  assert.match(css, /\.bz-kids-setup-feature-header\s*\{[^}]*display: flex;[^}]*align-items: flex-start;/);
+  assert.match(css, /\.bz-kids-setup-feature-header\s*\{[^}]*display: flex;[^}]*align-items: center;/);
   assert.match(css, /\.bz-kids-setup-feature-copy\s*\{[^}]*text-align: center;/);
+  assert.match(css, /\.bz-kids-setup-feature-copy h2,\s*\.bz-kids-setup-feature-copy p,\s*\.bz-kids-setup-status\s*\{\s*text-wrap: balance;/);
   assert.match(css, /\.bz-kids-setup-feature-button\s*\{[^}]*display: block;[^}]*margin: 12px auto 0;/);
   // Execute the actual status and feature renderer for each permission.
   const start = setup.indexOf("    function statusText(");
@@ -198,9 +199,61 @@ async function main() {
     assert.match(render("undetermined", true), / disabled>Enable/);
     assert.match(render("granted"), /aria-live="polite">Ready to use!/);
     assert.doesNotMatch(render("granted"), /Enable (Microphone|Photos)/);
-    assert.match(render("denied"), /Off — change in iPhone Settings/);
+    assert.match(render("denied"), /access is off\. Open Settings/);
+    assert.match(render("denied"), new RegExp('data-kids-setup-action="settings-' + kind + '"'));
+    assert.match(render("denied"), />Open iOS Settings</);
+    assert.match(render("denied", true), / disabled>Open iOS Settings/);
+    assert.doesNotMatch(render("denied"), /data-kids-setup-action="(?:microphone|photos)"/);
+    assert.doesNotMatch(render("granted"), /Open iOS Settings/);
+    assert.doesNotMatch(unconfigured, /Open iOS Settings/);
+    assert.match(render("denied"), kind === "photos" ? /allow adding photos/ : /turn on Microphone/);
     assert.match(render("checking"), /Checking permission/);
     assert.match(render("unavailable"), /Unavailable/);
+  }
+  const native = read("ios/App/App/SceneDelegate.swift");
+  const bridge = native.slice(native.indexOf("final class BibloZooKidsSettingsPlugin"),
+    native.indexOf("// Patch 59:", native.indexOf("final class BibloZooKidsSettingsPlugin")));
+  assert.match(native, /bridge\?\.registerPluginInstance\(BibloZooKidsSettingsPlugin\(\)\)/);
+  assert.match(bridge, /UIApplication\.openSettingsURLString/);
+  assert.match(bridge, /UIApplication\.shared\.applicationState == \.active/);
+  assert.match(bridge, /!BibloZooIOSIdentity\.experimentalToolsEnabled/);
+  assert.match(bridge, /UIApplication\.shared\.open\(url, options: \[:\]\)/);
+  assert.doesNotMatch(bridge, /call\.getString|App-Prefs|prefs:|requestAccess/);
+  assert.match(bridge, /willResignActiveNotification/);
+  assert.match(bridge, /didBecomeActiveNotification/);
+  assert.match(setup, /nativeActive = false;\s*revokeForDeparture\(\)/);
+  assert.match(setup, /nativeActive = true;\s*if \(session\) void refreshStatuses\(session\)/);
+  // Execute actual outgoing action with fake one-shot gate/bridge.
+  const shortcutStart = setup.indexOf("    async function openPermissionSettings(");
+  const shortcutEnd = setup.indexOf("    async function requestFeature(", shortcutStart);
+  assert.ok(shortcutStart >= 0 && shortcutEnd > shortcutStart);
+  const shortcutSource = setup.slice(shortcutStart, shortcutEnd);
+  for (const scenario of ["approved", "cancel", "revoked", "changed", "duplicate", "failed", "missing"]) {
+    let opens = 0, gates = 0, refreshes = 0, revokes = 0;
+    const s = {stage:"setup", busy:scenario === "duplicate", status:{microphone:"denied"}, refreshId:0};
+    const env = {session:s, lifecycleEpoch:0, stillLive:()=>true,
+      gate:()=>({requestApproval:async ({onApproved})=>{
+        gates++;
+        if (scenario === "cancel") return false;
+        if (scenario === "revoked") env.lifecycleEpoch++;
+        await onApproved(); return true;
+      }}),
+      settingsBridge:()=>scenario === "missing" ? null : ({openAppSettings:async()=>{
+        opens++; return {opened:scenario !== "failed"};
+      }}),
+      permission:{getStatus:async()=>scenario === "changed"?"granted":"denied",revoke:()=>{revokes++;}},
+      render:()=>{}, refreshStatuses:async()=>{refreshes++;}
+    };
+    const vm = require("node:vm");
+    vm.runInNewContext(shortcutSource + "\nthis.run=openPermissionSettings;",env);
+    await env.run(s,"microphone");
+    assert.equal(opens, ["approved","failed"].includes(scenario)?1:0,scenario);
+    assert.equal(gates, ["duplicate","missing"].includes(scenario)?0:1,scenario);
+    if (!["duplicate","missing"].includes(scenario)) {
+      assert.equal(s.busy,false,scenario);
+      assert.equal(refreshes,1,scenario);
+      assert.equal(revokes,1,scenario);
+    }
   }
   assert.match(setup, /requestFirstPermission/);
   assert.match(setup, /requestPhotosPermission/);

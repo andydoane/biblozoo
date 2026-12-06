@@ -357,6 +357,55 @@ final class BibloZooDiagnosticsBridgeViewController: CAPBridgeViewController {
         // Select an EXISTING photo or image file; no camera permission or
         // UIImagePickerController "Take Photo" path is ever offered.
         bridge?.registerPluginInstance(BibloZooGhostBackgroundPickerPlugin())
+        // Production-only fixed app Settings shortcut; no arbitrary URL.
+        if BibloZooIOSIdentity.nativeAudioEnabled &&
+            !BibloZooIOSIdentity.experimentalToolsEnabled {
+            bridge?.registerPluginInstance(BibloZooKidsSettingsPlugin())
+        }
+    }
+}
+
+// Grown-up Setup invokes this only from a fresh, one-shot parent-gated action.
+// The native boundary has no caller-controlled URL or permission request.
+@objc(BibloZooKidsSettingsPlugin)
+final class BibloZooKidsSettingsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "BibloZooKidsSettingsPlugin"
+    public let jsName = "BibloZooKidsSettings"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise)
+    ]
+    private var observers: [NSObjectProtocol] = []
+
+    public override func load() {
+        super.load()
+        let center = NotificationCenter.default
+        for (name, active) in [(UIApplication.willResignActiveNotification, false),
+                               (UIApplication.didBecomeActiveNotification, true)] {
+            observers.append(center.addObserver(forName: name, object: nil,
+                queue: .main) { [weak self] _ in
+                    self?.notifyListeners("biblozooKidsSettingsLifecycle",
+                                          data: ["active": active])
+                })
+        }
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    @objc func openAppSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard BibloZooIOSIdentity.nativeAudioEnabled,
+                  !BibloZooIOSIdentity.experimentalToolsEnabled,
+                  UIApplication.shared.applicationState == .active,
+                  let url = URL(string: UIApplication.openSettingsURLString) else {
+                call.resolve(["opened": false])
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
     }
 }
 
