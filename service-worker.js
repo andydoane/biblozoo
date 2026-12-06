@@ -3,7 +3,7 @@
    App scope: /biblozoo/
    ========================================================= */
 
-const CACHE_VERSION = "2026_Dec_05_setup_settings_shortcut";
+const CACHE_VERSION = "2026_Dec_06_setup_refresh_loop_fix";
 const SHELL_CACHE =
   `biblozoo-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE =

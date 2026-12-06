@@ -255,6 +255,121 @@ async function main() {
       assert.equal(revokes,1,scenario);
     }
   }
+
+  // PR301 follow-up: run the actual mounted setup controller, not merely
+  // isolated permission and markup functions. DOM focus bubbles through a
+  // window capture listener; cap synthetic events to make a regression fail
+  // finitely rather than reproduce the device's unbounded bridge loop.
+  async function mountedSetup(source) {
+    const assert = require("node:assert/strict");
+    const counts = {mic:0, photos:0, renders:0, focus:0};
+    const windowEvents = new Map(), documentEvents = new Map();
+    const add = (map, name, fn, capture) => {
+      const list = map.get(name) || [];
+      list.push({fn,capture}); map.set(name,list);
+    };
+    const remove = (map,name,fn) => map.set(name,(map.get(name)||[]).filter(x=>x.fn!==fn));
+    const emit = (map,name,event) => {for(const x of [...(map.get(name)||[])]) x.fn(event);};
+    let root, lifecycle, held = null;
+    const states = {mic:"granted", photos:"granted"};
+    const doc = {hidden:false,visibilityState:"visible",activeElement:null,
+      getElementById:()=>null, querySelector:()=>null,
+      addEventListener:(n,fn,c)=>add(documentEvents,n,fn,c),
+      removeEventListener:(n,fn)=>remove(documentEvents,n,fn),
+      body:{appendChild(node){root=node;node.isConnected=true;}},
+      createElement(){
+        let html="", controls=[];
+        const makeControl = (action, disabled=false) => ({
+          action, disabled, isConnected:true,
+          getAttribute:n=>n==="data-kids-setup-action"?action:null,
+          addEventListener(n,fn){this[n]=fn;},
+          focus(){
+            doc.activeElement=this;
+            if (++counts.focus<=12)
+              for(const x of [...(windowEvents.get("focus")||[])])
+                if(x.capture) x.fn({target:this});
+          }
+        });
+        const node={isConnected:false,setAttribute(){},
+          remove(){this.isConnected=false;controls.forEach(c=>c.isConnected=false);},
+          contains(el){return controls.includes(el);},
+          querySelectorAll(sel){return sel==="button:not([disabled])"?controls.filter(c=>c.action&&!c.disabled):controls.filter(c=>c.action);},
+          querySelector(sel){return sel==="h1"?controls[0]:controls.find(c=>sel==='[data-kids-setup-action="'+c.action+'"]')||null;},
+          get innerHTML(){return html;},
+          set innerHTML(value){
+            html=value;counts.renders++;
+            controls.forEach(c=>c.isConnected=false);
+            controls=[makeControl(null)];
+            for(const match of value.matchAll(/<button[^>]*data-kids-setup-action="([^"]+)"([^>]*)>/g))
+              controls.push(makeControl(match[1],/ disabled/.test(match[2])));
+          }
+        };
+        return node;
+      }
+    };
+    const read = kind => {
+      counts[kind]++;
+      const value=states[kind];
+      if(kind==="mic" && held) return new Promise(resolve=>held.push(()=>resolve({permission:value})));
+      return Promise.resolve({permission:value});
+    };
+    const win={document:doc, BibloZooNativeOnlyOutput:{enabled:true,devToolsAllowed:false},
+      Capacitor:{isNativePlatform:()=>true,getPlatform:()=>"ios",Plugins:{
+        BibloZooMicSessionProbe:{getPermissionStatus:()=>read("mic")},
+        BibloZooGhostWriterExport:{getPhotosPermissionStatus:()=>read("photos")},
+        BibloZooKidsSettings:{addListener:(_n,fn)=>{lifecycle=fn;return Promise.resolve({});}}
+      }},
+      BibloZooParentalGate:{isAvailable:()=>true,requestApproval:async({onApproved})=>{await onApproved();return true;}},
+      addEventListener:(n,fn,c)=>add(windowEvents,n,fn,c),
+      removeEventListener:(n,fn)=>remove(windowEvents,n,fn)
+    };
+    const mod={exports:{}};
+    new Function("window","module",source)(win,mod);
+    const setup=win.BibloZooKidsSetup;
+    const flush=async()=>{for(let i=0;i<100;i++)await Promise.resolve();};
+    assert.equal(await setup.showFromSettings(()=>true),true);
+    await flush();
+    assert.equal(counts.mic,1,"mount must read microphone once, never from restored focus");
+    assert.equal(counts.photos,1,"mount must read Photos once");
+    assert.equal(counts.renders,2,"checking then granted");
+    assert.match(root.innerHTML,/Ready to use!/);
+    const back=root.querySelector('[data-kids-setup-action="done"]');
+    back.focus(); await flush();
+    assert.equal(counts.mic,1,"ordinary button focus is not a foreground event");
+    assert.equal(root.querySelector('[data-kids-setup-action="done"]'),back,"focused Back must remain connected");
+    // Native and WebKit returning together share one in-flight read.
+    lifecycle({active:false}); doc.hidden=true;doc.visibilityState="hidden";
+    emit(documentEvents,"visibilitychange",{});
+    doc.hidden=false;doc.visibilityState="visible";
+    lifecycle({active:true});emit(documentEvents,"visibilitychange",{});
+    await flush();
+    assert.equal(counts.mic,2);
+    assert.equal(counts.photos,2);
+    assert.equal(counts.renders,2,"unchanged status must not replace DOM");
+    assert.equal(root.querySelector('[data-kids-setup-action="done"]'),back);
+    // Actual permission change refreshes once, with fresh Back still usable.
+    lifecycle({active:false});states.photos="denied";lifecycle({active:true});
+    await flush();
+    assert.equal(counts.renders,3);
+    assert.match(root.innerHTML,/data-kids-setup-action="settings-photos"/);
+    // A delayed old read cannot overwrite a newer foreground read.
+    held=[];lifecycle({active:false});lifecycle({active:true});
+    const releases=held;held=null;
+    lifecycle({active:false});states.photos="granted";lifecycle({active:true});
+    await flush();releases.forEach(fn=>fn());await flush();
+    assert.doesNotMatch(root.innerHTML,/settings-photos/);
+    // Back during a pending read closes the live session. Late responses
+    // cannot recreate it, refresh it or revoke another mounted session.
+    held=[];lifecycle({active:false});lifecycle({active:true});
+    const late=held;held=null;
+    const liveBack=root.querySelector('[data-kids-setup-action="done"]');
+    liveBack.click();
+    assert.equal(root.isConnected,false,"Back to Settings must close even during read");
+    const before={...counts};
+    late.forEach(fn=>fn());await flush();lifecycle({active:true});await flush();
+    assert.deepEqual(counts,before,"closed setup must not render or read again");
+  }
+  await mountedSetup(setup);
   assert.match(setup, /requestFirstPermission/);
   assert.match(setup, /requestPhotosPermission/);
   assert.match(setup, /getPhotosPermissionStatus/);
