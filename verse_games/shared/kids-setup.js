@@ -125,6 +125,30 @@
     const permission = createPermissionSession(win);
     let session = null;
     let openingSettings = false;
+    let nativeActive = true;
+    let lifecycleEpoch = 0;
+    const settingsBridge = () => win.Capacitor?.Plugins?.BibloZooKidsSettings;
+    function revokeForDeparture() {
+      lifecycleEpoch += 1;
+      permission.revoke();
+      if (session) session.refreshId += 1;
+    }
+    // UIKit lifecycle can arrive before WebKit visibility changes. Keep no
+    // approval across departures, and only re-read status when foregrounded.
+    try {
+      const api = settingsBridge();
+      if (typeof api?.addListener === "function") {
+        void Promise.resolve(api.addListener("biblozooKidsSettingsLifecycle", event => {
+          if (event?.active === false) {
+            nativeActive = false;
+            revokeForDeparture();
+          } else if (event?.active === true) {
+            nativeActive = true;
+            if (session) void refreshStatuses(session);
+          }
+        })).catch(() => {});
+      }
+    } catch (_) { /* WebKit visibility/focus remain fallback refresh signals. */ }
 
     function gate() {
       const check = win.BibloZooParentalGate;
@@ -144,7 +168,7 @@
         !session && !openingSettings && !wasOffered();
     }
     function stillLive(s) {
-      return session === s && s.root.isConnected &&
+      return session === s && s.root.isConnected && nativeActive &&
         isProductionKids(win) && !doc.hidden &&
         doc.visibilityState !== "hidden";
     }
@@ -172,6 +196,7 @@
       doc.removeEventListener("visibilitychange", s.onVisibility, true);
       doc.removeEventListener("keydown", s.onKeydown, true);
       win.removeEventListener("pagehide", s.onPageHide, true);
+      win.removeEventListener("focus", s.onFocus, true);
       win.removeEventListener("popstate", s.onPopState, true);
       s.root.remove();
       restoreUnderlying(s);
@@ -191,9 +216,11 @@
         '" alt="BibloZoo" draggable="false">' +
         '</div>';
     }
-    function statusText(status) {
+    function statusText(status, kind) {
       if (status === "granted") return "Ready to use!";
-      if (status === "denied") return "Off — change in iPhone Settings";
+      if (status === "denied") return kind === "photos"
+        ? "Photos access is off. Open Settings, tap Photos, and allow adding photos."
+        : "Microphone access is off. Open Settings and turn on Microphone.";
       if (status === "checking") return "Checking permission…";
       return "Unavailable — try again later";
     }
@@ -208,12 +235,17 @@
         '<h2>' + name + '</h2><p>' + description + '</p>' +
         (status === "undetermined" ? "" :
           '<div class="bz-kids-setup-status" aria-live="polite">' +
-          statusText(status) + '</div>') + '</div></div>' +
+          statusText(status, kind) + '</div>') + '</div></div>' +
         (status === "undetermined" ?
           '<button class="bz-kids-setup-button bz-kids-setup-feature-button" type="button" ' +
           'data-kids-setup-action="' + kind + '"' +
           (canRequest ? '' : ' disabled') +
-          '>Enable ' + (kind === "photos" ? "Photos" : "Microphone") + '</button>' : '') +
+          '>Enable ' + (kind === "photos" ? "Photos" : "Microphone") + '</button>' :
+          status === "denied" ?
+          '<button class="bz-kids-setup-button bz-kids-setup-feature-button" type="button" ' +
+          'data-kids-setup-action="settings-' + kind + '" aria-label="Open iOS Settings for ' +
+          (kind === "photos" ? "Photos" : "Microphone") + '"' +
+          (s.busy ? ' disabled' : '') + '>Open iOS Settings</button>' : '') +
         '</section>';
     }
 
@@ -259,6 +291,8 @@
           if (action === "enter") void enterSetup(s);
           if (action === "microphone" || action === "photos")
             void requestFeature(s, action);
+          if (action === "settings-microphone" || action === "settings-photos")
+            void openPermissionSettings(s, action.slice("settings-".length));
         });
       });
       const focus = s.root.querySelector(previousAction
@@ -312,6 +346,56 @@
       }
     }
 
+    async function openPermissionSettings(s, kind) {
+      if (!stillLive(s) || s.stage !== "setup" || s.busy ||
+          !["microphone", "photos"].includes(kind) || s.status[kind] !== "denied") return;
+      const check = gate();
+      const api = settingsBridge();
+      if (!check || typeof api?.openAppSettings !== "function") {
+        s.note = "Open iOS Settings manually, find BibloZoo, and change the permission.";
+        render(s, false);
+        return;
+      }
+      s.busy = true;
+      s.note = "";
+      s.refreshId += 1;
+      const epoch = lifecycleEpoch;
+      const current = () => stillLive(s) && s.stage === "setup" && lifecycleEpoch === epoch;
+      let opened = false;
+      render(s, false);
+      try {
+        // Always require a fresh, one-shot approval for this outgoing action.
+        // The setup's previous first-permission approval is not sufficient.
+        const ok = await check.requestApproval({
+          actionLabel: "Open BibloZoo’s iOS Settings to change " +
+            (kind === "photos" ? "Photos" : "Microphone") + " access.",
+          onApproved: async () => {
+            if (!current()) return;
+            const status = await permission.getStatus(kind);
+            if (!current() || status !== "denied") return;
+            const result = await api.openAppSettings();
+            opened = result?.opened === true;
+          }
+        });
+        if (session === s && current() && !opened) {
+          s.note = ok
+            ? "If access is still off, open iOS Settings manually and find BibloZoo."
+            : "Grown-up Check was canceled. Settings was not opened.";
+        }
+      } catch (_) {
+        if (session === s && current())
+          s.note = "Could not open Settings. Open iOS Settings manually and find BibloZoo.";
+      } finally {
+        if (session === s) {
+          // Never let an outgoing approval authorize a later OS permission.
+          permission.revoke();
+          s.busy = false;
+          render(s, false);
+          if (stillLive(s)) void refreshStatuses(s);
+        }
+      }
+    }
+
     async function requestFeature(s, kind) {
       if (!stillLive(s) || s.stage !== "setup" || s.busy) return;
       s.busy = true;
@@ -351,7 +435,7 @@
             ? (kind === "photos" ? "Photos saving is ready!" :
               "Microphone recording is ready!")
             : result.reason === "denied"
-              ? "Permission is off. You can change it in iPhone Settings."
+              ? "Permission is off. Use Open iOS Settings to change it."
               : "Nothing was changed. You can try again later.";
         } else {
           s.note = "Permission status is unavailable. Try again later.";
@@ -380,13 +464,14 @@
         busy: false, refreshId: 0,
         note: "", status: { microphone: "checking", photos: "checking" },
         onVisibility: () => {
-          if (doc.hidden || doc.visibilityState === "hidden") permission.revoke();
+          if (doc.hidden || doc.visibilityState === "hidden") revokeForDeparture();
           else if (session === s && s.stage === "setup" && !s.busy)
             void refreshStatuses(s);
         },
-        onPageHide: () => permission.revoke(),
+        onFocus: () => { if (session === s) void refreshStatuses(s); },
+        onPageHide: () => revokeForDeparture(),
         onPopState: () => {
-          permission.revoke();
+          revokeForDeparture();
           if (!s.busy) close(true);
         },
         onKeydown: event => {
@@ -419,6 +504,7 @@
       doc.addEventListener("visibilitychange", s.onVisibility, true);
       doc.addEventListener("keydown", s.onKeydown, true);
       win.addEventListener("pagehide", s.onPageHide, true);
+      win.addEventListener("focus", s.onFocus, true);
       win.addEventListener("popstate", s.onPopState, true);
       render(s, stage === "setup");
       return true;

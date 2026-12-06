@@ -1,5 +1,9 @@
 # BibloZoo 1.0 — Parental-gate implementation plan (four PRs)
 
+## CURRENT — Owner-approved Grown-up Setup Settings shortcut (December 5, 2026 US Eastern)
+
+Denied/revoked microphone or add-only Photos permission cannot be re-prompted by the app. A feature-specific instruction and Open iOS Settings action on the existing grown-up-only setup screen now require a fresh one-shot Grown-up Check, live foreground session and fresh denied status before using the fixed, production-iOS-only UIApplication.openSettingsURLString bridge. No arbitrary/private URL, repeated native prompt, new data access, permission change by app, or reusable authorization. Native lifecycle and WebKit visibility/focus refresh read-only status; relaunch/reopen reads actual permission rather than persisting an approval. Failed/unavailable shortcut has manual guidance. CI and physical owner acceptance remain separate; existing release HOLD gates unchanged. See [handoff](PROJECT-HANDOFF.md) and [testing](TESTING.md).
+
 **CURRENT STATUS / NOVEMBER 23 ET (FINAL MERGE NOVEMBER 24 UTC):** The four planned implementation phases [#190](https://github.com/andydoane/biblozoo/pull/190)–[#195](https://github.com/andydoane/biblozoo/pull/195) and follow-up setup/usability [#196](https://github.com/andydoane/biblozoo/pull/196)–[#198](https://github.com/andydoane/biblozoo/pull/198) are **MERGED** into `ios-prep`. Family/profile Zoo backup v3 [#199](https://github.com/andydoane/biblozoo/pull/199) is also merged. The owner reported key iPhone tests PASS and positive v3 Zoo export field matching; final Kids/accessibility/security and fictional end-to-end restore acceptance are **open**. **See the current [Kids Category final acceptance checklist](IOS-KIDS-CATEGORY-FINAL-ACCEPTANCE.md) and [living handoff](PROJECT-HANDOFF.md)**. The original plan and intermediate OPEN/UNMERGED descriptions below are **historical**, not current PR states.
 
 

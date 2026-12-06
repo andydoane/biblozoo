@@ -150,7 +150,7 @@
 .bz-kids-setup-feature-header {
   display: flex;
   gap: clamp(10px, 3vw, 18px);
-  align-items: flex-start;
+  align-items: center;
 }
 .bz-kids-setup-symbol {
   flex: 0 0 auto;
@@ -162,6 +162,9 @@
   -webkit-user-drag: none;
 }
 .bz-kids-setup-feature-copy { flex: 1; min-width: 0; text-align: center; }
+.bz-kids-setup-feature-copy h2,
+.bz-kids-setup-feature-copy p,
+.bz-kids-setup-status { text-wrap: balance; }
 .bz-kids-setup-feature h2 {
   margin: 0 0 3px;
   color: #fff;

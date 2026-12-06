@@ -4891,7 +4891,7 @@ Game Mix Loading Screen
 .learn-verse.missing-words-theme .final-recall-remaining-line {
   display: inline-block;
   height: 0.78em;
-  border-bottom: 0.195em solid currentColor;
+  border-bottom: 0.130em solid currentColor;
   box-sizing: border-box;
   vertical-align: baseline;
   transform: translateY(0.07em);
