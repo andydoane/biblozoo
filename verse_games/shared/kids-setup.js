@@ -148,7 +148,7 @@
           }
         })).catch(() => {});
       }
-    } catch (_) { /* WebKit visibility/focus remain fallback refresh signals. */ }
+    } catch (_) { /* WebKit visibility remains the fallback refresh signal. */ }
 
     function gate() {
       const check = win.BibloZooParentalGate;
@@ -196,7 +196,6 @@
       doc.removeEventListener("visibilitychange", s.onVisibility, true);
       doc.removeEventListener("keydown", s.onKeydown, true);
       win.removeEventListener("pagehide", s.onPageHide, true);
-      win.removeEventListener("focus", s.onFocus, true);
       win.removeEventListener("popstate", s.onPopState, true);
       s.root.remove();
       restoreUnderlying(s);
@@ -304,16 +303,30 @@
 
     async function refreshStatuses(s) {
       if (!stillLive(s) || s.busy || s.stage !== "setup") return;
+      // Native foreground and WebKit visibility may report the same return.
+      // Share an outstanding read for the current generation; a departure
+      // or new action invalidates it, allowing a fresh read on return.
+      // Never refresh from DOM focus: render() itself restores focus.
+      if (s.pendingRefreshId === s.refreshId) return;
       const id = ++s.refreshId;
-      const [microphone, photos] = await Promise.all([
-        permission.getStatus("microphone"),
-        permission.getStatus("photos")
-      ]);
-      if (!stillLive(s) || s.stage !== "setup" ||
-          s.busy || s.refreshId !== id) return;
-      s.status.microphone = microphone;
-      s.status.photos = photos;
-      render(s, false);
+      s.pendingRefreshId = id;
+      try {
+        const [microphone, photos] = await Promise.all([
+          permission.getStatus("microphone"),
+          permission.getStatus("photos")
+        ]);
+        if (!stillLive(s) || s.stage !== "setup" ||
+            s.busy || s.refreshId !== id) return;
+        // Unchanged read-only status must not replace live buttons or steal
+        // focus while a parent is tapping Back or answering a math check.
+        if (s.status.microphone === microphone && s.status.photos === photos)
+          return;
+        s.status.microphone = microphone;
+        s.status.photos = photos;
+        render(s, false);
+      } finally {
+        if (s.pendingRefreshId === id) s.pendingRefreshId = null;
+      }
     }
 
     async function enterSetup(s) {
@@ -461,14 +474,13 @@
       node.setAttribute("tabindex", "-1");
       const s = {
         root: node, source, onDone, stage, previousFocus,
-        busy: false, refreshId: 0,
+        busy: false, refreshId: 0, pendingRefreshId: null,
         note: "", status: { microphone: "checking", photos: "checking" },
         onVisibility: () => {
           if (doc.hidden || doc.visibilityState === "hidden") revokeForDeparture();
           else if (session === s && s.stage === "setup" && !s.busy)
             void refreshStatuses(s);
         },
-        onFocus: () => { if (session === s) void refreshStatuses(s); },
         onPageHide: () => revokeForDeparture(),
         onPopState: () => {
           revokeForDeparture();
@@ -504,7 +516,6 @@
       doc.addEventListener("visibilitychange", s.onVisibility, true);
       doc.addEventListener("keydown", s.onKeydown, true);
       win.addEventListener("pagehide", s.onPageHide, true);
-      win.addEventListener("focus", s.onFocus, true);
       win.addEventListener("popstate", s.onPopState, true);
       render(s, stage === "setup");
       return true;
