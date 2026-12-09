@@ -2306,9 +2306,11 @@
       plan.snack.unlocked = true;
     }
 
+    // A multi-day mission counts on its actual final completion day.
+    // Ordinary care plans retain their original day.
     recordEducationalDayComplete(
       state.stats,
-      plan.day
+      plan.kind === PLAN_KINDS.NEW_PET ? localDayKey(now) : plan.day
     );
 
     if (plan.kind === PLAN_KINDS.CARE) {
@@ -2369,7 +2371,14 @@
       };
     }
 
-    if (!force && shouldPreserveOldPlan(plan)) {
+    // Retain a completed carryover mission for its completion day so
+    // refreshing the board does not immediately create a second checklist.
+    const completedMissionToday =
+      plan.kind === PLAN_KINDS.NEW_PET &&
+      plan.educationalCompletedAt > 0 &&
+      localDayKey(plan.educationalCompletedAt) === day;
+
+    if (!force && (shouldPreserveOldPlan(plan) || completedMissionToday)) {
       return {
         state,
         expired: false,

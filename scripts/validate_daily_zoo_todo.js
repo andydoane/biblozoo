@@ -924,6 +924,120 @@ function testAppRefreshesAtLocalMidnightAndRejectsStaleTap() {
   assert.match(appSource, /plan\.day !==\s*engine\.localDayKey\?\.\(now\)/);
 }
 
+function testCarriedMissionActualTapGuard() {
+  const app = fs.readFileSync(path.join(rootDir, "app.js"), "utf8");
+  const helperStart = app.indexOf("function canContinueCarriedDailyNewPetMission(");
+  const helperEnd = app.indexOf("\n}", helperStart) + 2;
+  const guardStart = app.indexOf('  if (dailyPreviewMode === "actual" && dailyPreviewPlan) {');
+  const guardEnd = app.indexOf("\n  bindHomePill(wrap);", guardStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && guardStart >= 0 && guardEnd > guardStart);
+  const source = app.slice(helperStart, helperEnd) + "\n" + app.slice(guardStart, guardEnd);
+  const plan = DailyTodo.createNewPetMissionPlan({
+    profileId: "profile-a", day: "2026-10-05",
+    gameRegistry: makeSimpleRegistries().games,
+    idFactory: () => "overnight-tap", random: () => 0
+  });
+  const initial = DailyTodo.normalizeState({ activePlan: plan });
+  let state = DailyTodo.selectNewPetMissionVerse(initial, {
+    planId: plan.id, verseId: "verse_new"
+  }).state;
+  const at = day => new Date(2026, 9, day, 9);
+  const reload = day => {
+    const result = DailyTodo.expireOldPlanIfNeeded(
+      JSON.parse(JSON.stringify(state)), DailyTodo.localDayKey(at(day))
+    );
+    assert.strictEqual(result.preserved, true);
+    state = result.state;
+  };
+  const checkTap = ({ rendered = state.activePlan, saved = state.activePlan,
+    profileId = "profile-a", today = "2026-10-06", selector = "task", allowed }) => {
+    let listener, stopped = 0, prevented = 0, refreshes = 0, renders = 0, messages = 0;
+    vm.runInNewContext(source, {
+      dailyPreviewMode: "actual", dailyPreviewPlan: rendered,
+      wrap: { addEventListener(name, callback, capture) {
+        assert.strictEqual(name, "click"); assert.strictEqual(capture, true); listener = callback;
+      }},
+      dailyTodoApiDayKey: () => today,
+      loadDailyTodoRuntime: () => ({ engine: DailyTodo, plan: saved }),
+      getProfileApi: () => ({ getActiveProfileId: () => profileId }),
+      getOrCreateDailyTodoPreviewPlan: () => { refreshes++; },
+      render: () => { renders++; },
+      showNewDailyTodoDayMessage: () => { messages++; }
+    });
+    assert.ok(listener);
+    listener({
+      target: { closest(query) {
+        return selector === "task" ? query.includes("[data-daily-todo-preview-task]") :
+          selector === "confirm" ? query.includes("[data-daily-complete-task]") : false;
+      }},
+      preventDefault() { prevented++; },
+      stopImmediatePropagation() { stopped++; }
+    });
+    assert.deepStrictEqual([prevented, stopped, refreshes, renders, messages],
+      Array(5).fill(allowed ? 0 : 1));
+  };
+  reload(6);
+  checkTap({ allowed: true });
+  const started = DailyTodo.beginTask(state, {
+    planId: plan.id, taskId: "learn", preserveAcrossDay: true, now: at(6)
+  });
+  assert.ok(started.launchToken);
+  state = started.state;
+  reload(7);
+  const resumed = DailyTodo.beginTask(state, {
+    planId: plan.id, taskId: "learn", preserveAcrossDay: true, now: at(7)
+  });
+  assert.strictEqual(resumed.launchToken, started.launchToken);
+  checkTap({ today: "2026-10-07", allowed: true });
+  state = DailyTodo.setPendingCompletion(state, {
+    planId: plan.id, taskId: "learn", launchToken: started.launchToken, now: at(7)
+  }).state;
+  reload(8);
+  checkTap({ today: "2026-10-08", selector: "confirm", allowed: true });
+  state = DailyTodo.confirmPendingCompletion(state, {
+    planId: plan.id, taskId: "learn", now: at(8)
+  }).state;
+  reload(9);
+  assert.strictEqual(state.activePlan.tasks.learn.status, "complete");
+  checkTap({ today: "2026-10-09", allowed: true });
+  const game = DailyTodo.beginTask(state, {
+    planId: plan.id, taskId: "activity", now: at(9), preserveAcrossDay: true
+  });
+  state = DailyTodo.setPendingCompletion(game.state, {
+    planId: plan.id, taskId: "activity", launchToken: game.launchToken, now: at(9)
+  }).state;
+  reload(10);
+  checkTap({ today: "2026-10-10", selector: "confirm", allowed: true });
+  state = DailyTodo.confirmPendingCompletion(state, {
+    planId: plan.id, taskId: "activity", now: at(10)
+  }).state;
+  reload(11);
+  assert.strictEqual(state.activePlan.tasks.learn.status, "complete");
+  assert.strictEqual(state.activePlan.tasks.activity.status, "complete");
+  assert.strictEqual(state.activePlan.tasks.package.status, "open");
+  checkTap({ today: "2026-10-11", allowed: true });
+
+  const care = { ...state.activePlan, kind: DailyTodo.PLAN_KINDS.CARE };
+  checkTap({ rendered: care, saved: care, allowed: false });
+  checkTap({ rendered: care, saved: care, today: care.day, allowed: true });
+  checkTap({ rendered: care, saved: care, selector: "other", allowed: true });
+  checkTap({ rendered: initial.activePlan, saved: initial.activePlan, allowed: false });
+  checkTap({ saved: { ...state.activePlan, id: "replacement" }, allowed: false });
+  checkTap({ saved: { ...state.activePlan, verseId: "different" }, allowed: false });
+  checkTap({ saved: { ...state.activePlan, educationalCompletedAt: at(11).getTime() }, allowed: false });
+  checkTap({ saved: null, allowed: false });
+  checkTap({ profileId: "profile-b", allowed: false });
+  const opened = DailyTodo.openNewPetPackage(state, {
+    planId: plan.id, verseId: "verse_new", now: at(11)
+  });
+  assert.strictEqual(opened.educationalCompleted, true);
+  assert.strictEqual(opened.state.stats.lastCompletedDay, "2026-10-11");
+  assert.strictEqual(opened.state.stats.currentStreak, 1);
+  assert.strictEqual(opened.state.stats.totalTasks, 3);
+  assert.strictEqual(DailyTodo.expireOldPlanIfNeeded(opened.state, "2026-10-11").preserved, true);
+  assert.strictEqual(DailyTodo.expireOldPlanIfNeeded(opened.state, "2026-10-12").expired, true);
+}
+
 function testConfirmationReleasesRolloverHold() {
   let state = makePlanState({
     day: "2026-10-05"
@@ -2262,8 +2376,21 @@ function testNewPetPackageSequenceAndPersistence() {
   assert.strictEqual(state.activePlan.tasks.package.status, "complete");
   assert.ok(state.activePlan.educationalCompletedAt > 0);
   assert.strictEqual(state.stats.totalTasks, 3);
-  assert.strictEqual(state.stats.lastCompletedDay, "2026-10-05");
+  assert.strictEqual(state.stats.lastCompletedDay, "2026-10-06");
+  assert.strictEqual(state.stats.currentStreak, 1);
+  assert.strictEqual(state.activePlan.day, "2026-10-05");
   assert.strictEqual(DailyTodo.getPlanProgress(state.activePlan).educationalComplete, true);
+  const today = DailyTodo.getOrCreatePlan({
+    progress: { dailyZooTodo: JSON.parse(JSON.stringify(state)) },
+    profileId: "profile-a", now: new Date(2026, 9, 6, 12)
+  });
+  assert.strictEqual(today.created, false);
+  assert.strictEqual(today.plan.id, plan.id);
+  assert.strictEqual(today.plan.educationalCompletedAt, state.activePlan.educationalCompletedAt);
+  assert.strictEqual(DailyTodo.expireOldPlanIfNeeded(state, "2026-10-07").expired, true);
+  assert.strictEqual(DailyTodo.expireOldPlanIfNeeded(state, "2026-10-06", { force: true }).expired, true);
+  assert.strictEqual(DailyTodo.getStatsForDay(state, "2026-10-07").currentStreak, 1);
+  assert.strictEqual(DailyTodo.getStatsForDay(state, "2026-10-08").currentStreak, 0);
   assert.strictEqual(DailyTodo.shouldShowFocusedPlan(state.activePlan), false);
   assert.match(DailyTodoUI.renderPreview({
     mode: "actual", plan: state.activePlan, engine: DailyTodo
@@ -3218,6 +3345,7 @@ async function main() {
     testOldDayActiveFlowPreservation,
     testCrossDayChecklistCannotUnlockOrClaimSnack,
     testAppRefreshesAtLocalMidnightAndRejectsStaleTap,
+    testCarriedMissionActualTapGuard,
     testConfirmationReleasesRolloverHold,
     testCompletedRolloverHoldSelfHeals,
     testIdempotentTaskConfirmationAndStreak,

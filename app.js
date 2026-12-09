@@ -22604,6 +22604,21 @@ function dailyTodoApiDayKey() {
   return window.BibloZooDailyTodo?.localDayKey?.() || "";
 }
 
+// Only a still-current, selected and unfinished New BibloPet mission
+// may accept an old-date tap. Never trust a stale rendered mission alone.
+function canContinueCarriedDailyNewPetMission(renderedPlan) {
+  const runtime = loadDailyTodoRuntime();
+  const plan = runtime?.plan;
+  const profileId = getProfileApi()?.getActiveProfileId?.() || "";
+  const newPetKind = runtime?.engine?.PLAN_KINDS?.NEW_PET || "new_pet";
+  return !!profileId && !!plan && !!renderedPlan &&
+    plan.kind === newPetKind && renderedPlan.kind === newPetKind &&
+    plan.profileId === profileId && renderedPlan.profileId === profileId &&
+    plan.id === renderedPlan.id && plan.day === renderedPlan.day &&
+    !!plan.verseId && plan.verseId === renderedPlan.verseId &&
+    plan.educationalCompletedAt <= 0;
+}
+
 function screenTodoDev(idx) {
   const wrap = document.createElement("div");
   wrap.className = "todo-dev-screen";
@@ -22764,8 +22779,8 @@ function screenTodoDev(idx) {
     wrap
   );
 
-  // A page left open over midnight must not accept yesterday's
-  // checklist taps, even if iOS delayed its background timer.
+  // Ordinary care checklists expire at midnight, even if iOS delayed
+  // its timer. Selected, unfinished New BibloPet missions carry over.
   if (dailyPreviewMode === "actual" && dailyPreviewPlan) {
     wrap.addEventListener("click", (event) => {
       if (
@@ -22778,6 +22793,7 @@ function screenTodoDev(idx) {
 
       const today = dailyTodoApiDayKey();
       if (!today || dailyPreviewPlan.day === today) return;
+      if (canContinueCarriedDailyNewPetMission(dailyPreviewPlan)) return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
